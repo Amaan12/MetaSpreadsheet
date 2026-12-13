@@ -325,4 +325,15 @@ describe('useWorkbookStore meta-spreadsheet & editing behavior', () => {
     st.toggleStarred(childId, st.nodes[childId].tabs[0].id);
     expect(useWorkbookStore.getState().nodes[childId].tabs[0].starred).toBe(false);
   });
+
+  it('persists custom Google Fonts on manifest cleanly without duplicates', () => {
+    const store = useWorkbookStore.getState();
+    store.addCustomFont('Space Grotesk');
+    store.addCustomFont('space grotesk'); // duplicate check (case-insensitive)
+    store.addCustomFont('Lora');
+    expect(useWorkbookStore.getState().manifest.customFonts).toEqual(['Space Grotesk', 'Lora']);
+
+    useWorkbookStore.getState().removeCustomFont('Space Grotesk');
+    expect(useWorkbookStore.getState().manifest.customFonts).toEqual(['Lora']);
+  });
 });

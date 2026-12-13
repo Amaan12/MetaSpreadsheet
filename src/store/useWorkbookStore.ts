@@ -39,6 +39,7 @@ import {
   parseCellKey,
 } from '../utils/coords';
 import { toggleCheckboxInRaw, togglePrefixOnLines } from '../utils/markdown';
+import { loadFontsForSnapshot, loadGoogleFont } from '../utils/fonts';
 import {
   type InternalClipboardPayload,
   parseHtmlTableToMatrix,
@@ -153,6 +154,8 @@ interface WorkbookStore {
     colorOriginDark?: boolean
   ) => void;
   addCustomColor: (hex: string) => void;
+  addCustomFont: (fontName: string) => void;
+  removeCustomFont: (fontName: string) => void;
   clearSelectionValues: () => void;
   clearSelectionFormatting: () => void;
   activatePaintFormat: () => void;
@@ -434,6 +437,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
     async openFolderVault(handle) {
       const adapter = await openOrInitFolderVault(handle);
       const snap = await adapter.loadAll();
+      loadFontsForSnapshot(snap.manifest, snap.nodes);
       const theme = snap.manifest.theme || 'light';
       document.documentElement.setAttribute('data-theme', theme);
       set({
@@ -466,6 +470,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
     async openBrowserVault() {
       const adapter = createBrowserVaultAdapter();
       const snap = await adapter.loadAll();
+      loadFontsForSnapshot(snap.manifest, snap.nodes);
       const theme = snap.manifest.theme || 'light';
       document.documentElement.setAttribute('data-theme', theme);
       set({
@@ -511,6 +516,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
         }
 
         const snap = await adapter.loadAll();
+        loadFontsForSnapshot(snap.manifest, snap.nodes);
         const prevState = get();
         const nextActiveNodeId = snap.nodes[prevState.activeNodeId]
           ? prevState.activeNodeId
@@ -556,6 +562,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
         ...manifest,
         updatedAt: Date.now(),
       };
+      loadFontsForSnapshot(cleanManifest, nodes);
       document.documentElement.setAttribute('data-theme', cleanManifest.theme || 'light');
       set({
         manifest: cleanManifest,
@@ -1137,6 +1144,9 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
     },
 
     applyStyleToSelection(patch) {
+      if (patch.fontFamily) {
+        loadGoogleFont(patch.fontFamily);
+      }
       const { minRow, maxRow, minCol, maxCol } = normalizeSelection(get().selection);
       mutateActiveTab((tab) => {
         const now = Date.now();
@@ -1246,6 +1256,35 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
       const nextManifest: VaultManifest = {
         ...get().manifest,
         customColors: [...prev, clean].slice(-12),
+        updatedAt: Date.now(),
+      };
+      set({ manifest: nextManifest });
+      schedulePersist([], true);
+    },
+
+    addCustomFont(fontName) {
+      const clean = fontName.trim();
+      if (!clean) return;
+      loadGoogleFont(clean);
+      const prev = get().manifest.customFonts || [];
+      if (prev.some((f) => f.toLowerCase() === clean.toLowerCase())) return;
+      const nextManifest: VaultManifest = {
+        ...get().manifest,
+        customFonts: [...prev, clean],
+        updatedAt: Date.now(),
+      };
+      set({ manifest: nextManifest });
+      schedulePersist([], true);
+    },
+
+    removeCustomFont(fontName) {
+      const target = fontName.trim().toLowerCase();
+      const prev = get().manifest.customFonts || [];
+      const next = prev.filter((f) => f.toLowerCase() !== target);
+      if (next.length === prev.length) return;
+      const nextManifest: VaultManifest = {
+        ...get().manifest,
+        customFonts: next,
         updatedAt: Date.now(),
       };
       set({ manifest: nextManifest });

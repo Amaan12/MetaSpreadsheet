@@ -112,6 +112,7 @@ export interface VaultManifest {
   showGridlines?: boolean;
   zoomPercent?: number;
   customColors?: string[];
+  customFonts?: string[];
   createdAt: number;
   updatedAt: number;
 }

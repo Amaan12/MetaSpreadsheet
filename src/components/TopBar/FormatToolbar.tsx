@@ -4,6 +4,7 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  Check,
   CheckSquare,
   ChevronDown,
   Grid,
@@ -19,6 +20,7 @@ import {
   Redo2,
   Search,
   Sigma,
+  Sparkles,
   Strikethrough,
   Type,
   Undo2,
@@ -34,8 +36,15 @@ import type {
   WrapMode,
 } from '../../types/sheet';
 import { isDarkTheme, resolveAdaptiveColor } from '../../utils/colors';
+import {
+  DEFAULT_FONT_OPTIONS,
+  extractPrimaryFontName,
+  formatFontFamilyCss,
+  loadGoogleFontsBatch,
+} from '../../utils/fonts';
 import { ColorPalettePopover } from './ColorPalettePopover';
 import { BorderPopover } from './BorderPopover';
+import { MoreFontsModal } from './MoreFontsModal';
 
 const WrapModeIcon: React.FC<{ mode: WrapMode }> = ({ mode }) => {
   if (mode === 'wrap') {
@@ -84,14 +93,17 @@ export const FormatToolbar: React.FC = () => {
     applyStyleToSelection,
     applyBordersToSelection,
     addCustomColor,
+    addCustomFont,
+    removeCustomFont,
     mergeSelectedCells,
     setCommandPaletteOpen,
     setCellRaw,
   } = useWorkbookStore();
 
   const [activePopover, setActivePopover] = useState<
-    'textColor' | 'bgColor' | 'borders' | 'align' | 'wrap' | null
+    'font' | 'textColor' | 'bgColor' | 'borders' | 'align' | 'wrap' | null
   >(null);
+  const [moreFontsOpen, setMoreFontsOpen] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -112,6 +124,8 @@ export const FormatToolbar: React.FC = () => {
   const zoom = manifest.zoomPercent || 100;
   const darkTheme = isDarkTheme(manifest.theme);
   const customColors = manifest.customColors || [];
+  const customFonts = manifest.customFonts || [];
+  const activeFontName = extractPrimaryFontName(style.fontFamily);
   const effectiveTextColor = resolveAdaptiveColor(style.color, style.colorOriginDark, darkTheme);
   const effectiveBgColor = resolveAdaptiveColor(style.bg, style.bgOriginDark, darkTheme);
   const effectiveBorderColor = resolveAdaptiveColor(
@@ -262,28 +276,131 @@ export const FormatToolbar: React.FC = () => {
 
         <Divider />
 
-        {/* Font Family & Size */}
-        <select
-          aria-label="Font family"
-          value={style.fontFamily || 'Default'}
-          onChange={(e) =>
-            applyStyleToSelection({
-              fontFamily: e.target.value === 'Default' ? undefined : e.target.value,
-            })
-          }
-          className="h-7 max-w-[130px] rounded bg-transparent px-1 text-xs outline-none"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <option value="Default">Default</option>
-          <option value="Inter, sans-serif">Inter</option>
-          <option value="'Trebuchet MS', Helvetica, sans-serif">Trebuchet MS</option>
-          <option value="'Montserrat', sans-serif">Montserrat</option>
-          <option value="'Inconsolata for Powerline', 'Inconsolata', monospace">
-            Inconsolata for Powerline
-          </option>
-          <option value="Georgia, serif">Georgia</option>
-          <option value="'JetBrains Mono', monospace">Mono</option>
-        </select>
+        {/* Font Family (with Google Fonts picker) & Size */}
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="Font family"
+            title={`Font family (${activeFontName})`}
+            onClick={() => {
+              const nextOpen = activePopover === 'font' ? null : 'font';
+              if (nextOpen === 'font') {
+                loadGoogleFontsBatch([
+                  ...DEFAULT_FONT_OPTIONS.map((f) => f.name),
+                  ...customFonts,
+                ]);
+              }
+              setActivePopover(nextOpen);
+            }}
+            className="flex h-7 max-w-[138px] items-center gap-1 rounded px-1.5 text-xs transition-colors hover:bg-black/5"
+            style={{
+              backgroundColor: activePopover === 'font' ? 'var(--bg-toolbar-active)' : 'transparent',
+              color: activePopover === 'font' ? 'var(--text-accent)' : 'var(--text-secondary)',
+              fontFamily: style.fontFamily || 'inherit',
+            }}
+          >
+            <span className="truncate">{activeFontName}</span>
+            <ChevronDown size={11} className="shrink-0" />
+          </button>
+
+          {activePopover === 'font' && (
+            <div
+              className="animate-menu-pop absolute left-0 top-full z-50 mt-1.5 flex w-max min-w-[200px] max-w-[260px] flex-col rounded-xl border py-1 text-xs"
+              style={{
+                backgroundColor: 'var(--bg-menu)',
+                borderColor: 'var(--border-subtle)',
+                boxShadow: 'var(--shadow-menu)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePopover(null);
+                  setMoreFontsOpen(true);
+                }}
+                className="mx-1 mb-1 flex items-center gap-2 rounded-lg border-b px-2.5 py-2 text-left font-medium transition-colors hover:bg-black/5"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-accent)',
+                }}
+              >
+                <Sparkles size={13} />
+                <span>More fonts (Google Fonts)…</span>
+              </button>
+
+              <div className="max-h-64 overflow-y-auto px-1">
+                {DEFAULT_FONT_OPTIONS.map((opt) => {
+                  const selected =
+                    (opt.name === 'Default' && !style.fontFamily) ||
+                    activeFontName.toLowerCase() === opt.name.toLowerCase();
+                  return (
+                    <button
+                      key={opt.name}
+                      type="button"
+                      onClick={() => {
+                        applyStyleToSelection({ fontFamily: opt.css || undefined });
+                        setActivePopover(null);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-black/5"
+                      style={{
+                        backgroundColor: selected ? 'var(--bg-toolbar-active)' : 'transparent',
+                        color: selected ? 'var(--text-accent)' : 'var(--text-primary)',
+                      }}
+                    >
+                      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                        {selected && <Check size={12} />}
+                      </span>
+                      <span className="truncate text-[13px]" style={{ fontFamily: opt.css || 'inherit' }}>
+                        {opt.name}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {customFonts.length > 0 && (
+                  <div
+                    className="my-1 border-t pt-1"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div
+                      className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Google Fonts
+                    </div>
+                    {customFonts.map((fontName) => {
+                      const css = formatFontFamilyCss(fontName);
+                      const selected = activeFontName.toLowerCase() === fontName.toLowerCase();
+                      return (
+                        <button
+                          key={fontName}
+                          type="button"
+                          onClick={() => {
+                            applyStyleToSelection({ fontFamily: css });
+                            setActivePopover(null);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-black/5"
+                          style={{
+                            backgroundColor: selected ? 'var(--bg-toolbar-active)' : 'transparent',
+                            color: selected ? 'var(--text-accent)' : 'var(--text-primary)',
+                          }}
+                        >
+                          <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                            {selected && <Check size={12} />}
+                          </span>
+                          <span className="truncate text-[13px]" style={{ fontFamily: css }}>
+                            {fontName}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center">
           <IconBtn
@@ -640,6 +757,18 @@ export const FormatToolbar: React.FC = () => {
           <Sigma size={14} />
         </IconBtn>
       </div>
+
+      <MoreFontsModal
+        open={moreFontsOpen}
+        customFonts={customFonts}
+        activeFontName={activeFontName}
+        onClose={() => setMoreFontsOpen(false)}
+        onAddFont={addCustomFont}
+        onRemoveFont={removeCustomFont}
+        onApplyFont={(fontCss) => {
+          applyStyleToSelection({ fontFamily: fontCss || undefined });
+        }}
+      />
     </div>
   );
 };
