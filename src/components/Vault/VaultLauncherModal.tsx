@@ -162,7 +162,8 @@ export const VaultLauncherModal: React.FC = () => {
                   Open or Create Vault Folder
                 </div>
                 <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Stores <code>vault.json</code> &amp; <code>sheets/*.json</code> directly in your chosen folder
+                  Stores <code>vault.json</code>, <code>sheets/*.json</code> &amp;{' '}
+                  <code>notes/*.md</code> directly in your folder
                 </div>
               </div>
             </button>
@@ -175,8 +176,9 @@ export const VaultLauncherModal: React.FC = () => {
                 color: 'var(--text-muted)',
               }}
             >
-              Folder Vault picking requires Chrome, Edge, or Brave on <code>localhost</code> or{' '}
-              <code>https://</code>. You can use Browser Storage below.
+              Folder Vault picking requires Chrome or Edge on <code>localhost</code> or{' '}
+              <code>https://</code> (in Brave, enable{' '}
+              <code>brave://flags/#file-system-access-api</code>). You can use Browser Storage below.
             </div>
           )}
 

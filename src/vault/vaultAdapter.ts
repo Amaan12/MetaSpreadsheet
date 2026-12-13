@@ -185,15 +185,20 @@ export interface VaultAdapter {
 export async function openOrInitFolderVault(
   dirHandle: FileSystemDirectoryHandle
 ): Promise<VaultAdapter> {
-  await saveRememberedDirectoryHandle(dirHandle);
-  const sheetsDir = await dirHandle.getDirectoryHandle('sheets', { create: true });
-  const notesDir = await dirHandle.getDirectoryHandle('notes', { create: true });
-  const assetsDir = await dirHandle.getDirectoryHandle('assets', { create: true });
+  void saveRememberedDirectoryHandle(dirHandle);
+  const [sheetsDir, notesDir, assetsDir] = await Promise.all([
+    dirHandle.getDirectoryHandle('sheets', { create: true }),
+    dirHandle.getDirectoryHandle('notes', { create: true }),
+    dirHandle.getDirectoryHandle('assets', { create: true }),
+  ]);
 
   const diskNodesCache: Record<string, SheetNode> = {};
   const nodeOwnedNotes = new Map<string, Set<string>>();
+  let agentsEnsured = false;
 
   const ensureAgentsGuide = async () => {
+    if (agentsEnsured) return;
+    agentsEnsured = true;
     try {
       const existing = await readTextFile(dirHandle, 'AGENTS.md');
       if (!existing || !existing.includes('metaspreadsheet-schema:v1')) {
@@ -209,12 +214,14 @@ export async function openOrInitFolderVault(
     vaultName: dirHandle.name,
 
     async loadAll(): Promise<VaultSnapshot> {
-      await ensureAgentsGuide();
+      void ensureAgentsGuide();
       const manifestRaw = await readTextFile(dirHandle, 'vault.json');
       if (!manifestRaw) {
         const fresh = createDefaultSnapshot(dirHandle.name || 'Untitled spreadsheet');
-        await adapter.saveManifest(fresh.manifest);
-        await adapter.saveNode(fresh.nodes.root);
+        await Promise.all([
+          adapter.saveManifest(fresh.manifest),
+          adapter.saveNode(fresh.nodes.root),
+        ]);
         return fresh;
       }
 
@@ -285,7 +292,6 @@ export async function openOrInitFolderVault(
     },
 
     async saveManifest(manifest: VaultManifest): Promise<void> {
-      await ensureAgentsGuide();
       await writeTextFile(dirHandle, 'vault.json', JSON.stringify(manifest, null, 2));
     },
 
