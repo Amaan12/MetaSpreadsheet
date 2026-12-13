@@ -7,7 +7,7 @@ import { markdown } from '@codemirror/lang-markdown';
 import type { BacklinkMatch, BorderLineStyle, CellData, SheetNode } from '../../types/sheet';
 import { evaluateCellValue, formatEvaluatedValue } from '../../engine/formula';
 import { isDarkTheme, resolveAdaptiveColor } from '../../utils/colors';
-import { formatCellRef } from '../../utils/coords';
+import { formatCellRef, getFirstLinePreview } from '../../utils/coords';
 import {
   findMatchingDropdownOption,
   resolveDropdownPillColors,
@@ -15,9 +15,7 @@ import {
 import {
   applySmartNewline,
   extractWikilinkQueryBeforeCursor,
-  hasRichMarkdownSyntax,
   togglePrefixOnLines,
-  updateImageWidthInRaw,
   wrapSelectionMarkdown,
 } from '../../utils/markdown';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
@@ -25,7 +23,6 @@ import {
   createObsidianLivePreview,
   miniCellEditorTheme,
 } from '../Modals/obsidianLivePreview';
-import { MarkdownCell } from './MarkdownCell';
 
 const BASE_EDITOR_WIDTH = 210;
 const BASE_EDITOR_HEIGHT = 112;
@@ -58,7 +55,6 @@ interface CellRendererProps {
   onChangeDraft: (val: string) => void;
   onCommitEdit: (move?: { dRow: number; dCol: number }) => void;
   onCancelEdit: () => void;
-  onToggleCheckbox: (lineIndex: number) => void;
   onZoomIntoCell: (rect: DOMRect) => void;
 }
 
@@ -88,7 +84,6 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   onChangeDraft,
   onCommitEdit,
   onCancelEdit,
-  onToggleCheckbox,
   onZoomIntoCell,
 }) => {
   const cellRef = useRef<HTMLDivElement>(null);
@@ -99,7 +94,6 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const saveImageAsset = useWorkbookStore((s) => s.saveImageAsset);
   const resolveAssetUrl = useWorkbookStore((s) => s.resolveAssetUrl);
   const setLightboxSrc = useWorkbookStore((s) => s.setLightboxSrc);
-  const setCellRaw = useWorkbookStore((s) => s.setCellRaw);
   const editingTitleDraft = useWorkbookStore((s) => s.editingTitleDraft);
   const setEditingTitleDraft = useWorkbookStore((s) => s.setEditingTitleDraft);
   const getTitledCells = useWorkbookStore((s) => s.getTitledCells);
@@ -559,9 +553,8 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const raw = cell?.raw ?? '';
   const hasNote = raw.trim() !== '';
   const style = cell?.style;
-  const primaryExpr = raw !== '' ? raw : cellTitle;
-  const isTitleOnly = cellTitle !== '' && raw === '';
-  const isFormula = primaryExpr.trim().startsWith('=');
+  const primaryExpr = cellTitle !== '' ? cellTitle : hasNote ? getFirstLinePreview(raw, 80) : '';
+  const isFormula = (cellTitle || raw).trim().startsWith('=');
   const subNode = cell?.subSheetNodeId ? nodes[cell.subSheetNodeId] : undefined;
   const hasVisibleSubSheet = Boolean(
     subNode && (subSheetCount > 0 || subNode.tabs.length > 1)
@@ -591,8 +584,6 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
     isNumericResult = true;
   }
 
-  const hasMarkdownSyntax = !isTitleOnly && !isFormula && hasRichMarkdownSyntax(raw);
-  const hasTitleAndBody = cellTitle !== '' && raw !== '';
   const hasDropdown = Boolean(cell?.dropdown && cell.dropdown.options.length > 0);
   const matchedDropdownOpt = findMatchingDropdownOption(cell?.dropdown, primaryExpr);
   const dropdownPillColors = hasDropdown
@@ -600,8 +591,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
       ? resolveDropdownPillColors(matchedDropdownOpt.color, darkTheme)
       : resolveDropdownPillColors('gray', darkTheme)
     : null;
-  const wrapMode =
-    style?.wrap || (hasMarkdownSyntax || hasTitleAndBody ? 'wrap' : 'overflow');
+  const wrapMode = style?.wrap || 'overflow';
   const verticalClipped =
     style?.verticalWrap === 'clip' || wrapMode === 'clip' || wrapMode === 'overflow';
   const align = style?.align || (isNumericResult ? 'right' : 'left');
@@ -819,10 +809,8 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         </div>
       ) : (
         <div
-          className={`flex h-full w-full flex-col ${
-            hasTitleAndBody || (hasDropdown && hasNote) ? '' : 'px-1.5 py-1 leading-[1.35]'
-          } ${
-            hasDropdown && !hasNote
+          className={`flex h-full w-full flex-col px-1.5 py-1 leading-[1.35] ${
+            hasDropdown
               ? 'justify-center'
               : valign === 'middle'
                 ? 'justify-center'
@@ -839,16 +827,13 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         >
           {hasDropdown && dropdownPillColors ? (
             <div
-              className={`flex items-center ${
-                hasNote ? 'shrink-0 border-b px-1.5 py-[3px]' : 'w-full'
-              } ${
+              className={`flex w-full items-center ${
                 align === 'center'
                   ? 'justify-center'
                   : align === 'right'
                     ? 'justify-end'
                     : 'justify-start'
               }`}
-              style={hasNote ? { borderColor: 'var(--border-subtle)' } : undefined}
             >
               <button
                 type="button"
@@ -879,40 +864,9 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
               </button>
             </div>
           ) : (
-            hasTitleAndBody && (
-              <div
-                className="shrink-0 truncate border-b px-1.5 py-1 leading-[1.35]"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  color: effectiveColor || 'var(--text-primary)',
-                }}
-                title={cellTitle}
-              >
-                {cellTitle}
-              </div>
-            )
-          )}
-
-          {(!hasDropdown || hasNote) && (
-            <div
-              className={
-                hasTitleAndBody || (hasDropdown && hasNote)
-                  ? 'shrink-0 px-1.5 py-1'
-                  : 'shrink-0'
-              }
-            >
-              {hasMarkdownSyntax ? (
-                <MarkdownCell
-                  raw={renderedDisplay}
-                  onToggleCheckbox={onToggleCheckbox}
-                  onResizeImage={(lineIdx, w) =>
-                    setCellRaw(row, col, updateImageWidthInRaw(raw, lineIdx, w))
-                  }
-                />
-              ) : (
-                <span>{renderedDisplay}</span>
-              )}
-            </div>
+            <span className={!cellTitle && hasNote ? 'opacity-70 italic' : undefined}>
+              {renderedDisplay}
+            </span>
           )}
 
           {/* Google Sheets Dropdown Options Picker Popover */}

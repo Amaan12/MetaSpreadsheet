@@ -49,7 +49,6 @@ export const SpreadsheetGrid: React.FC<{
     setEditingDraft,
     commitEditing,
     cancelEditing,
-    toggleCellCheckbox,
     toggleBulletOnSelectedCell,
     toggleNumberedOnSelectedCell,
     applyPaintFormatIfActive,
@@ -118,35 +117,24 @@ export const SpreadsheetGrid: React.FC<{
     const tops: number[] = [];
     let y = 0;
 
-    // Pre-scan cells per row for wrap auto-height
+    // Pre-scan cells per row for wrap auto-height (title only; notes open on Enter)
     const rowAutoMap = new Map<number, number>();
     if (activeTab) {
       for (const [key, cell] of Object.entries(activeTab.cells)) {
-        const hasTitle = Boolean(cell.title);
-        const hasRaw = Boolean(cell.raw);
-        if (!hasTitle && !hasRaw) continue;
+        const displayTitle = cell.title?.trim() || '';
+        if (!displayTitle) continue;
         const [rStr, cStr] = key.split(':');
         const r = Number(rStr);
         const c = Number(cStr);
         const vWrap = cell.style?.verticalWrap;
         const hWrap = cell.style?.wrap;
-        if (vWrap === 'clip' || hWrap === 'clip' || hWrap === 'overflow') {
+        if (vWrap === 'clip' || hWrap !== 'wrap') {
           continue;
         }
-        const shouldExpand =
-          vWrap === 'expand' ||
-          hWrap === 'wrap' ||
-          (hasTitle && hasRaw) ||
-          (hWrap === undefined && hasRaw && cell.raw.includes('\n'));
-        if (shouldExpand) {
-          const cw = colWidths[c] || DEFAULT_COL_WIDTH;
-          const bodyText = hasRaw ? cell.raw : cell.title || '';
-          const titleOverhead = hasTitle && hasRaw ? 28 : 0;
-          const est =
-            estimateWrappedRowHeight(bodyText, cw, cell.style?.fontSize || 12) + titleOverhead;
-          const prev = rowAutoMap.get(r) || DEFAULT_ROW_HEIGHT;
-          if (est > prev) rowAutoMap.set(r, est);
-        }
+        const cw = colWidths[c] || DEFAULT_COL_WIDTH;
+        const est = estimateWrappedRowHeight(displayTitle, cw, cell.style?.fontSize || 12);
+        const prev = rowAutoMap.get(r) || DEFAULT_ROW_HEIGHT;
+        if (est > prev) rowAutoMap.set(r, est);
       }
     }
 
@@ -779,7 +767,6 @@ export const SpreadsheetGrid: React.FC<{
                       onChangeDraft={setEditingDraft}
                       onCommitEdit={commitEditing}
                       onCancelEdit={cancelEditing}
-                      onToggleCheckbox={(lineIdx) => toggleCellCheckbox(r, c, lineIdx)}
                       onZoomIntoCell={(rect) =>
                         zoomIntoCell(r, c, {
                           left: rect.left,
