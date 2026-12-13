@@ -336,4 +336,46 @@ describe('useWorkbookStore meta-spreadsheet & editing behavior', () => {
     useWorkbookStore.getState().removeCustomFont('Space Grotesk');
     expect(useWorkbookStore.getState().manifest.customFonts).toEqual(['Lora']);
   });
+
+  it('supports cell Dropdown options across ranges, value selection, group updates, and preservation', () => {
+    const store = useWorkbookStore.getState();
+    store.setSelection({ anchor: { row: 0, col: 0 }, focus: { row: 1, col: 0 } });
+    store.applyDropdownToSelection({
+      groupId: 'dd_status',
+      options: [
+        { id: 'opt_1', label: 'Pending', color: 'red' },
+        { id: 'opt_2', label: 'Done', color: 'green' },
+        { id: 'opt_3', label: 'Future', color: 'blue' },
+      ],
+    });
+
+    // Both A1 and A2 share the dropdown group
+    let tab = useWorkbookStore.getState().nodes.root.tabs[0];
+    expect(tab.cells['0:0'].dropdown?.options.length).toBe(3);
+    expect(tab.cells['1:0'].dropdown?.groupId).toBe('dd_status');
+
+    // Select option "Pending" on A1, then clear values (Delete) -> dropdown remains!
+    useWorkbookStore.getState().selectDropdownOption(0, 0, 'Pending');
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].cells['0:0'].title).toBe('Pending');
+
+    useWorkbookStore.getState().setSelection({ anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } });
+    useWorkbookStore.getState().clearSelectionValues();
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].cells['0:0'].title).toBeUndefined();
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].cells['0:0'].dropdown?.options.length).toBe(3);
+
+    // Updating linked group from A1 updates A2 too
+    useWorkbookStore.getState().openDropdownEditor({ row: 0, col: 0 });
+    useWorkbookStore.getState().applyDropdownToSelection(
+      {
+        groupId: 'dd_status',
+        options: [
+          { id: 'opt_1', label: 'Pending', color: 'red' },
+          { id: 'opt_4', label: 'Blocked', color: 'orange' },
+        ],
+      },
+      true
+    );
+    tab = useWorkbookStore.getState().nodes.root.tabs[0];
+    expect(tab.cells['1:0'].dropdown?.options.map((o) => o.label)).toEqual(['Pending', 'Blocked']);
+  });
 });

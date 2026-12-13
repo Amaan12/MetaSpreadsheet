@@ -10,6 +10,7 @@ import { CommandPalette } from './components/Modals/CommandPalette';
 import { ShortcutsModal } from './components/Modals/ShortcutsModal';
 import { ImageLightbox } from './components/Modals/ImageLightbox';
 import { BacklinkPickerModal } from './components/Modals/BacklinkPickerModal';
+import { DropdownEditorModal } from './components/Modals/DropdownEditorModal';
 
 export const App: React.FC = () => {
   const { initApp, zoomOut } = useWorkbookStore();
@@ -47,6 +48,7 @@ export const App: React.FC = () => {
       <ShortcutsModal />
       <ImageLightbox />
       <BacklinkPickerModal />
+      <DropdownEditorModal />
     </div>
   );
 };

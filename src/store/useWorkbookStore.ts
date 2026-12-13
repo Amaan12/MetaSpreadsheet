@@ -7,6 +7,7 @@ import type {
   CellBorders,
   CellCoord,
   CellData,
+  CellDropdownConfig,
   CellStyle,
   MorphRect,
   MorphTransitionState,
@@ -98,6 +99,7 @@ interface WorkbookStore {
   lightboxSrc: string | null;
   backlinkChoices: { query: string; matches: BacklinkMatch[] } | null;
   backlinkToast: string | null;
+  dropdownEditorTarget: { row: number; col: number } | null;
 
   past: HistorySnapshot[];
   future: HistorySnapshot[];
@@ -156,6 +158,14 @@ interface WorkbookStore {
   addCustomColor: (hex: string) => void;
   addCustomFont: (fontName: string) => void;
   removeCustomFont: (fontName: string) => void;
+  openDropdownEditor: (coord?: CellCoord) => void;
+  closeDropdownEditor: () => void;
+  selectDropdownOption: (row: number, col: number, optionLabel: string | undefined) => void;
+  applyDropdownToSelection: (
+    config: CellDropdownConfig,
+    applyToMatchingGroup?: boolean
+  ) => void;
+  removeDropdownFromSelection: () => void;
   clearSelectionValues: () => void;
   clearSelectionFormatting: () => void;
   activatePaintFormat: () => void;
@@ -416,6 +426,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
     lightboxSrc: null,
     backlinkChoices: null,
     backlinkToast: null,
+    dropdownEditorTarget: null,
 
     past: [],
     future: [],
@@ -1016,13 +1027,14 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
         const now = Date.now();
         const cleanTitle = title.trim();
 
-        if (cleanTitle === '' && raw === '' && !existing?.style && !existing?.subSheetNodeId) {
+        if (cleanTitle === '' && raw === '' && !existing?.style && !existing?.subSheetNodeId && !existing?.dropdown) {
           delete tab.cells[key];
         } else {
           tab.cells[key] = {
             title: cleanTitle || undefined,
             raw,
             style: existing?.style,
+            dropdown: existing?.dropdown,
             subSheetNodeId: existing?.subSheetNodeId,
             updatedAt: now,
           };
@@ -1159,6 +1171,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
               title: existing?.title,
               raw: existing?.raw ?? '',
               style: nextStyle,
+              dropdown: existing?.dropdown,
               subSheetNodeId: existing?.subSheetNodeId,
               updatedAt: now,
             };
@@ -1179,13 +1192,14 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
 
             if (preset === 'clear') {
               const { borders: _drop, ...restStyle } = prevStyle;
-              if (!existing?.title && !existing?.raw && !Object.keys(restStyle).length && !existing?.subSheetNodeId) {
+              if (!existing?.title && !existing?.raw && !Object.keys(restStyle).length && !existing?.subSheetNodeId && !existing?.dropdown) {
                 delete tab.cells[key];
               } else {
                 tab.cells[key] = {
                   title: existing?.title,
                   raw: existing?.raw ?? '',
                   style: Object.keys(restStyle).length ? restStyle : undefined,
+                  dropdown: existing?.dropdown,
                   subSheetNodeId: existing?.subSheetNodeId,
                   updatedAt: now,
                 };
@@ -1240,6 +1254,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
               title: existing?.title,
               raw: existing?.raw ?? '',
               style: { ...prevStyle, borders: nextBorders },
+              dropdown: existing?.dropdown,
               subSheetNodeId: existing?.subSheetNodeId,
               updatedAt: now,
             };
@@ -1291,6 +1306,107 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
       schedulePersist([], true);
     },
 
+    openDropdownEditor(coord) {
+      const state = get();
+      if (state.editingCell) {
+        state.commitEditing();
+      }
+      const target = coord || get().selection.anchor;
+      set({
+        selection: coord ? { anchor: coord, focus: coord } : get().selection,
+        dropdownEditorTarget: target,
+      });
+    },
+
+    closeDropdownEditor() {
+      set({ dropdownEditorTarget: null });
+    },
+
+    selectDropdownOption(row, col, optionLabel) {
+      const tab = getActiveTabFromNodes(get().nodes, get().activeNodeId);
+      const existingRaw = tab?.cells[makeCellKey(row, col)]?.raw ?? '';
+      get().setCellTitleAndRaw(row, col, optionLabel ?? '', existingRaw);
+    },
+
+    applyDropdownToSelection(config, applyToMatchingGroup = true) {
+      const state = get();
+      const target = state.dropdownEditorTarget;
+      const range =
+        target &&
+        (target.row !== state.selection.anchor.row || target.col !== state.selection.anchor.col)
+          ? { anchor: target, focus: target }
+          : state.selection;
+      const { minRow, maxRow, minCol, maxCol } = normalizeSelection(range);
+      const clonedConfig: CellDropdownConfig = JSON.parse(JSON.stringify(config));
+
+      mutateActiveTab((tab) => {
+        const now = Date.now();
+        const prevGroupIds = new Set<string>();
+
+        for (let r = minRow; r <= maxRow; r++) {
+          for (let c = minCol; c <= maxCol; c++) {
+            const key = makeCellKey(r, c);
+            const existing = tab.cells[key];
+            if (existing?.dropdown?.groupId) {
+              prevGroupIds.add(existing.dropdown.groupId);
+            }
+            tab.cells[key] = {
+              title: existing?.title,
+              raw: existing?.raw ?? '',
+              style: existing?.style,
+              dropdown: JSON.parse(JSON.stringify(clonedConfig)),
+              subSheetNodeId: existing?.subSheetNodeId,
+              updatedAt: now,
+            };
+          }
+        }
+
+        if (applyToMatchingGroup && prevGroupIds.size > 0) {
+          for (const [k, cell] of Object.entries(tab.cells)) {
+            if (cell.dropdown?.groupId && prevGroupIds.has(cell.dropdown.groupId)) {
+              tab.cells[k] = {
+                ...cell,
+                dropdown: JSON.parse(JSON.stringify(clonedConfig)),
+                updatedAt: now,
+              };
+            }
+          }
+        }
+      });
+
+      set({ dropdownEditorTarget: null });
+    },
+
+    removeDropdownFromSelection() {
+      const state = get();
+      const target = state.dropdownEditorTarget;
+      const range =
+        target &&
+        (target.row !== state.selection.anchor.row || target.col !== state.selection.anchor.col)
+          ? { anchor: target, focus: target }
+          : state.selection;
+      const { minRow, maxRow, minCol, maxCol } = normalizeSelection(range);
+
+      mutateActiveTab((tab) => {
+        const now = Date.now();
+        for (let r = minRow; r <= maxRow; r++) {
+          for (let c = minCol; c <= maxCol; c++) {
+            const key = makeCellKey(r, c);
+            const existing = tab.cells[key];
+            if (!existing) continue;
+            if (!existing.title && !existing.raw && !existing.style && !existing.subSheetNodeId) {
+              delete tab.cells[key];
+            } else {
+              const { dropdown: _drop, ...rest } = existing;
+              tab.cells[key] = { ...rest, updatedAt: now };
+            }
+          }
+        }
+      });
+
+      set({ dropdownEditorTarget: null });
+    },
+
     clearSelectionValues() {
       const { minRow, maxRow, minCol, maxCol } = normalizeSelection(get().selection);
       mutateActiveTab((tab) => {
@@ -1299,7 +1415,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
             const key = makeCellKey(r, c);
             const existing = tab.cells[key];
             if (!existing) continue;
-            if (!existing.style && !existing.subSheetNodeId) {
+            if (!existing.style && !existing.subSheetNodeId && !existing.dropdown) {
               delete tab.cells[key];
             } else {
               tab.cells[key] = { ...existing, title: undefined, raw: '', updatedAt: Date.now() };
@@ -1317,7 +1433,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
             const key = makeCellKey(r, c);
             const existing = tab.cells[key];
             if (!existing) continue;
-            if (!existing.raw && !existing.subSheetNodeId) {
+            if (!existing.title && !existing.raw && !existing.subSheetNodeId && !existing.dropdown) {
               delete tab.cells[key];
             } else {
               tab.cells[key] = { ...existing, style: undefined, updatedAt: Date.now() };
@@ -1345,6 +1461,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
           title: existing?.title,
           raw: existing?.raw ?? '',
           style: Object.keys(style).length ? { ...style } : undefined,
+          dropdown: existing?.dropdown,
           subSheetNodeId: existing?.subSheetNodeId,
           updatedAt: Date.now(),
         };
@@ -1381,6 +1498,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
               title: src.title,
               raw: nextRaw,
               style: src.style ? { ...src.style } : undefined,
+              dropdown: src.dropdown ? JSON.parse(JSON.stringify(src.dropdown)) : undefined,
               updatedAt: now,
             };
           }
@@ -1532,13 +1650,16 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
                 }
               }
 
-              if (!srcItem.title && !srcItem.raw && !srcItem.style && !nextSubId) {
+              if (!srcItem.title && !srcItem.raw && !srcItem.style && !srcItem.dropdown && !nextSubId) {
                 delete tab.cells[destKey];
               } else {
                 tab.cells[destKey] = {
                   title: srcItem.title,
                   raw: srcItem.raw,
                   style: srcItem.style ? JSON.parse(JSON.stringify(srcItem.style)) : undefined,
+                  dropdown: srcItem.dropdown
+                    ? JSON.parse(JSON.stringify(srcItem.dropdown))
+                    : undefined,
                   subSheetNodeId: nextSubId,
                   updatedAt: now,
                 };
@@ -1584,13 +1705,14 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
             const cleanTitle = val.trim();
             const key = makeCellKey(targetAnchor.row + dr, targetAnchor.col + dc);
             const existing = tab.cells[key];
-            if (cleanTitle === '' && !existing?.style && !existing?.subSheetNodeId) {
+            if (cleanTitle === '' && !existing?.style && !existing?.subSheetNodeId && !existing?.dropdown) {
               delete tab.cells[key];
             } else {
               tab.cells[key] = {
                 title: cleanTitle || undefined,
                 raw: '',
                 style: existing?.style,
+                dropdown: existing?.dropdown,
                 subSheetNodeId: existing?.subSheetNodeId,
                 updatedAt: now,
               };

@@ -96,6 +96,7 @@ export const FormatToolbar: React.FC = () => {
     addCustomFont,
     removeCustomFont,
     mergeSelectedCells,
+    openDropdownEditor,
     setCommandPaletteOpen,
     setCellRaw,
   } = useWorkbookStore();
@@ -749,6 +750,16 @@ export const FormatToolbar: React.FC = () => {
           onClick={() => insertPrefixIntoActiveCell('- [ ] ')}
         >
           <CheckSquare size={14} />
+        </IconBtn>
+        <IconBtn
+          title="Insert / edit dropdown chips"
+          onClick={() => openDropdownEditor()}
+        >
+          <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
+            <rect x="2" y="5" width="14" height="8" rx="4" stroke="currentColor" strokeWidth="1.5" />
+            <polygon points="10.5,8 14,8 12.25,10.5" fill="currentColor" />
+            <line x1="5" y1="9" x2="9" y2="9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
         </IconBtn>
         <IconBtn
           title="Insert =SUBCOUNT() rollup"

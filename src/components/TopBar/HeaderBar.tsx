@@ -60,6 +60,7 @@ export const HeaderBar: React.FC = () => {
     insertColAt,
     addTab,
     zoomIntoCell,
+    openDropdownEditor,
     applyStyleToSelection,
     mergeSelectedCells,
     setFrozen,
@@ -229,6 +230,10 @@ export const HeaderBar: React.FC = () => {
       { label: 'Zoom 125%', action: () => setZoomPercent(125) },
     ],
     Insert: [
+      {
+        label: 'Dropdown',
+        action: () => openDropdownEditor(),
+      },
       {
         label: 'Open / Create Nested Sheet in Cell',
         shortcut: 'Alt+.',

@@ -1,10 +1,11 @@
-import type { CellStyle, SelectionRange, SheetTab } from '../types/sheet';
+import type { CellDropdownConfig, CellStyle, SelectionRange, SheetTab } from '../types/sheet';
 import { makeCellKey, normalizeSelection } from './coords';
 
 export interface ClipboardCellItem {
   title?: string;
   raw: string;
   style?: CellStyle;
+  dropdown?: CellDropdownConfig;
   subSheetNodeId?: string;
 }
 
@@ -57,6 +58,7 @@ export function serializeRangeToClipboard(
         title,
         raw: body,
         style: style ? JSON.parse(JSON.stringify(style)) : undefined,
+        dropdown: cell?.dropdown ? JSON.parse(JSON.stringify(cell.dropdown)) : undefined,
         subSheetNodeId: cell?.subSheetNodeId,
       });
 

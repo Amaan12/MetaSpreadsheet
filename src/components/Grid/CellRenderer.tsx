@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Pencil } from 'lucide-react';
 import { EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
@@ -7,6 +8,10 @@ import type { BacklinkMatch, BorderLineStyle, CellData, SheetNode } from '../../
 import { evaluateCellValue, formatEvaluatedValue } from '../../engine/formula';
 import { isDarkTheme, resolveAdaptiveColor } from '../../utils/colors';
 import { formatCellRef } from '../../utils/coords';
+import {
+  findMatchingDropdownOption,
+  resolveDropdownPillColors,
+} from '../../utils/dropdowns';
 import {
   applySmartNewline,
   extractWikilinkQueryBeforeCursor,
@@ -100,6 +105,37 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const getTitledCells = useWorkbookStore((s) => s.getTitledCells);
   const theme = useWorkbookStore((s) => s.manifest.theme);
   const darkTheme = isDarkTheme(theme);
+  const selectDropdownOption = useWorkbookStore((s) => s.selectDropdownOption);
+  const openDropdownEditor = useWorkbookStore((s) => s.openDropdownEditor);
+  const setSelection = useWorkbookStore((s) => s.setSelection);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isAnchor || isEditing) {
+      setDropdownOpen(false);
+    }
+  }, [isAnchor, isEditing]);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (cellRef.current && !cellRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [dropdownOpen]);
 
   interface WikiAutocompleteState {
     query: string;
@@ -557,6 +593,13 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
 
   const hasMarkdownSyntax = !isTitleOnly && !isFormula && hasRichMarkdownSyntax(raw);
   const hasTitleAndBody = cellTitle !== '' && raw !== '';
+  const hasDropdown = Boolean(cell?.dropdown && cell.dropdown.options.length > 0);
+  const matchedDropdownOpt = findMatchingDropdownOption(cell?.dropdown, primaryExpr);
+  const dropdownPillColors = hasDropdown
+    ? matchedDropdownOpt
+      ? resolveDropdownPillColors(matchedDropdownOpt.color, darkTheme)
+      : resolveDropdownPillColors('gray', darkTheme)
+    : null;
   const wrapMode =
     style?.wrap || (hasMarkdownSyntax || hasTitleAndBody ? 'wrap' : 'overflow');
   const verticalClipped =
@@ -565,7 +608,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const valign = style?.valign || 'top';
   const borderStyle = style?.borders;
   const hasContentOrBg =
-    cellTitle !== '' || raw !== '' || Boolean(style?.bg) || hasVisibleSubSheet;
+    cellTitle !== '' || raw !== '' || Boolean(style?.bg) || hasVisibleSubSheet || hasDropdown;
   const renderedDisplay =
     wrapMode === 'overflow' && verticalClipped && displayString.includes('\n')
       ? `${displayString.split(/\r?\n/)[0]} …`
@@ -671,7 +714,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         fontStyle: style?.italic ? 'italic' : 'normal',
         textDecoration: style?.strikethrough ? 'line-through' : 'none',
         textAlign: align,
-        overflow: isEditing || wrapMode === 'overflow' ? 'visible' : 'hidden',
+        overflow: isEditing || dropdownOpen || wrapMode === 'overflow' ? 'visible' : 'hidden',
         borderRight: borderStyle?.right
           ? activeBorderCss
           : showGridlines
@@ -684,7 +727,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
             : '1px solid transparent',
         borderTop: borderStyle?.top ? activeBorderCss : undefined,
         borderLeft: borderStyle?.left ? activeBorderCss : undefined,
-        zIndex: isEditing ? 30 : hasContentOrBg ? 2 : 1,
+        zIndex: dropdownOpen ? 40 : isEditing ? 30 : hasContentOrBg ? 2 : 1,
       }}
     >
       {isSelected && !isAnchor && effectiveBg && (
@@ -777,13 +820,15 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
       ) : (
         <div
           className={`flex h-full w-full flex-col ${
-            hasTitleAndBody ? '' : 'px-1.5 py-1 leading-[1.35]'
+            hasTitleAndBody || (hasDropdown && hasNote) ? '' : 'px-1.5 py-1 leading-[1.35]'
           } ${
-            valign === 'middle'
+            hasDropdown && !hasNote
               ? 'justify-center'
-              : valign === 'bottom'
-                ? 'justify-end'
-                : 'justify-start'
+              : valign === 'middle'
+                ? 'justify-center'
+                : valign === 'bottom'
+                  ? 'justify-end'
+                  : 'justify-start'
           } ${
             wrapMode === 'wrap'
               ? `${verticalClipped ? 'overflow-hidden' : 'overflow-y-auto'} whitespace-pre-wrap break-words`
@@ -792,31 +837,166 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
                 : 'overflow-visible whitespace-nowrap'
           }`}
         >
-          {hasTitleAndBody && (
+          {hasDropdown && dropdownPillColors ? (
             <div
-              className="shrink-0 truncate border-b px-1.5 py-1 leading-[1.35]"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                color: effectiveColor || 'var(--text-primary)',
-              }}
-              title={cellTitle}
+              className={`flex items-center ${
+                hasNote ? 'shrink-0 border-b px-1.5 py-[3px]' : 'w-full'
+              } ${
+                align === 'center'
+                  ? 'justify-center'
+                  : align === 'right'
+                    ? 'justify-end'
+                    : 'justify-start'
+              }`}
+              style={hasNote ? { borderColor: 'var(--border-subtle)' } : undefined}
             >
-              {cellTitle}
+              <button
+                type="button"
+                aria-label={`Dropdown: ${primaryExpr || 'Select'}`}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelection({ anchor: { row, col }, focus: { row, col } });
+                  setDropdownOpen((v) => !v);
+                }}
+                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-[1px] text-[12px] leading-[1.35] transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: dropdownPillColors.bg,
+                  color: dropdownPillColors.text,
+                  opacity: primaryExpr ? 1 : 0.72,
+                }}
+              >
+                <span className="truncate">{primaryExpr || 'Select…'}</span>
+                <svg
+                  width="7"
+                  height="5"
+                  viewBox="0 0 8 5"
+                  className="shrink-0"
+                  aria-hidden="true"
+                >
+                  <polygon points="0,0 8,0 4,5" fill="currentColor" />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            hasTitleAndBody && (
+              <div
+                className="shrink-0 truncate border-b px-1.5 py-1 leading-[1.35]"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color: effectiveColor || 'var(--text-primary)',
+                }}
+                title={cellTitle}
+              >
+                {cellTitle}
+              </div>
+            )
+          )}
+
+          {(!hasDropdown || hasNote) && (
+            <div
+              className={
+                hasTitleAndBody || (hasDropdown && hasNote)
+                  ? 'shrink-0 px-1.5 py-1'
+                  : 'shrink-0'
+              }
+            >
+              {hasMarkdownSyntax ? (
+                <MarkdownCell
+                  raw={renderedDisplay}
+                  onToggleCheckbox={onToggleCheckbox}
+                  onResizeImage={(lineIdx, w) =>
+                    setCellRaw(row, col, updateImageWidthInRaw(raw, lineIdx, w))
+                  }
+                />
+              ) : (
+                <span>{renderedDisplay}</span>
+              )}
             </div>
           )}
-          <div className={hasTitleAndBody ? 'shrink-0 px-1.5 py-1' : 'shrink-0'}>
-            {hasMarkdownSyntax ? (
-              <MarkdownCell
-                raw={renderedDisplay}
-                onToggleCheckbox={onToggleCheckbox}
-                onResizeImage={(lineIdx, w) =>
-                  setCellRaw(row, col, updateImageWidthInRaw(raw, lineIdx, w))
-                }
-              />
-            ) : (
-              <span>{renderedDisplay}</span>
-            )}
-          </div>
+
+          {/* Google Sheets Dropdown Options Picker Popover */}
+          {dropdownOpen && cell?.dropdown && (
+            <div
+              onMouseDown={(e) => e.stopPropagation()}
+              className="animate-menu-pop absolute left-0 top-full z-50 mt-0.5 flex min-w-[168px] max-w-[260px] flex-col overflow-hidden rounded-xl border"
+              style={{
+                backgroundColor: 'var(--bg-menu)',
+                borderColor: 'var(--border-subtle)',
+                boxShadow: 'var(--shadow-menu)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <div className="max-h-56 overflow-y-auto py-1">
+                {cell.dropdown.options.map((opt) => {
+                  const optColors = resolveDropdownPillColors(opt.color, darkTheme);
+                  const isCurrent =
+                    opt.label.trim().toLowerCase() === (cellTitle || '').trim().toLowerCase();
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        selectDropdownOption(row, col, opt.label);
+                        setDropdownOpen(false);
+                      }}
+                      className="flex w-full items-center px-2.5 py-1.5 text-left transition-colors hover:bg-black/5"
+                      style={{
+                        backgroundColor: isCurrent ? 'var(--bg-menu-hover)' : 'transparent',
+                      }}
+                    >
+                      <span
+                        className="inline-block max-w-full truncate rounded-full px-2.5 py-[1px] text-[12px] leading-[1.35]"
+                        style={{
+                          backgroundColor: optColors.bg,
+                          color: optColors.text,
+                        }}
+                      >
+                        {opt.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                className="flex items-center justify-between border-t px-2.5 py-1.5"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                {cellTitle ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      selectDropdownOption(row, col, undefined);
+                      setDropdownOpen(false);
+                    }}
+                    className="rounded px-1.5 py-0.5 text-[11px] hover:bg-black/5"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Clear
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="button"
+                  title="Edit dropdown options"
+                  aria-label="Edit dropdown options"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDropdownOpen(false);
+                    openDropdownEditor({ row, col });
+                  }}
+                  className="rounded p-1 transition-colors hover:bg-black/10"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Pencil size={13} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

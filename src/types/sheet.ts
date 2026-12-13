@@ -48,11 +48,23 @@ export interface CellStyle {
   borders?: CellBorders;
 }
 
+export interface DropdownOption {
+  id: string;
+  label: string;
+  color: string;
+}
+
+export interface CellDropdownConfig {
+  groupId?: string;
+  options: DropdownOption[];
+}
+
 export interface CellData {
   title?: string;
   raw: string;
   noteFile?: string;
   style?: CellStyle;
+  dropdown?: CellDropdownConfig;
   subSheetNodeId?: string;
   updatedAt: number;
 }

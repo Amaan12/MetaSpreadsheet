@@ -54,6 +54,7 @@ export const SpreadsheetGrid: React.FC<{
     toggleNumberedOnSelectedCell,
     applyPaintFormatIfActive,
     fillRangeFromAnchor,
+    openDropdownEditor,
     setColWidth,
     setRowHeight,
     reorderRow,
@@ -273,7 +274,8 @@ export const SpreadsheetGrid: React.FC<{
         state.showVaultModal ||
         state.commandPaletteOpen ||
         state.shortcutsOpen ||
-        state.backlinkChoices !== null
+        state.backlinkChoices !== null ||
+        state.dropdownEditorTarget !== null
       ) {
         return;
       }
@@ -904,6 +906,18 @@ export const SpreadsheetGrid: React.FC<{
             color: 'var(--text-primary)',
           }}
         >
+          <button
+            onClick={() => {
+              const r = contextMenu.row;
+              const c = contextMenu.col;
+              setContextMenu(null);
+              openDropdownEditor({ row: r, col: c });
+            }}
+            className="flex w-full items-center justify-between px-3.5 py-1.5 text-left hover:bg-black/5"
+          >
+            <span>Dropdown</span>
+          </button>
+
           <button
             onClick={() => {
               const r = contextMenu.row;

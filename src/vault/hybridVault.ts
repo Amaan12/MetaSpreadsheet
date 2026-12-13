@@ -39,6 +39,14 @@ You can read, create, style, and edit everything directly on disk—after editin
       "lineStyle": "medium"
     }
   },
+  "dropdown": {
+    "groupId": "dd_status",
+    "options": [
+      { "id": "opt_1", "label": "Pending", "color": "red" },
+      { "id": "opt_2", "label": "Done", "color": "green" },
+      { "id": "opt_3", "label": "Future", "color": "blue" }
+    ]
+  },
   "subSheetNodeId": "sh_abc123",
   "updatedAt": 1797173000000
 }
