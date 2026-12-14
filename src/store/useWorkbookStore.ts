@@ -78,6 +78,7 @@ interface WorkbookStore {
   editingTitleDraft: string;
   editingDraft: string;
   editingFocusTarget: 'title' | 'body';
+  fullNoteModalOpen: boolean;
   noteBarExpanded: boolean;
   sidebarOpen: boolean;
   commandPaletteOpen: boolean;
@@ -207,6 +208,7 @@ interface WorkbookStore {
   deleteSubSheetAtCell: (row: number, col: number) => void;
 
   // UI toggles
+  setFullNoteModalOpen: (open: boolean) => void;
   setNoteBarExpanded: (expanded: boolean) => void;
   setSidebarOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
@@ -414,6 +416,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
     editingTitleDraft: '',
     editingDraft: '',
     editingFocusTarget: 'title',
+    fullNoteModalOpen: false,
     noteBarExpanded: false,
     sidebarOpen: false,
     commandPaletteOpen: false,
@@ -809,6 +812,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
         breadcrumbs: buildBreadcrumbsForNode(nextNodes, nodeId),
         selection: { anchor: targetCoord, focus: targetCoord },
         editingCell: null,
+        fullNoteModalOpen: false,
         pulseCellKey: cellCoord ? makeCellKey(cellCoord.row, cellCoord.col) : null,
       });
 
@@ -971,6 +975,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
           editingTitleDraft: initialText,
           editingDraft: '',
           editingFocusTarget: 'title',
+          fullNoteModalOpen: false,
         });
         return;
       }
@@ -981,6 +986,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
         editingTitleDraft: existingTitle,
         editingDraft: existingRaw,
         editingFocusTarget: existingRaw !== '' ? 'body' : 'title',
+        fullNoteModalOpen: false,
       });
     },
 
@@ -1003,7 +1009,12 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
       const currentTitle = cell?.title ?? '';
       const currentRaw = cell?.raw ?? '';
 
-      set({ editingCell: null, editingTitleDraft: '', editingDraft: '' });
+      set({
+        editingCell: null,
+        editingTitleDraft: '',
+        editingDraft: '',
+        fullNoteModalOpen: false,
+      });
       if (titleDraft !== currentTitle || bodyDraft !== currentRaw) {
         state.setCellTitleAndRaw(row, col, titleDraft, bodyDraft);
       }
@@ -1013,7 +1024,12 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
     },
 
     cancelEditing() {
-      set({ editingCell: null, editingTitleDraft: '', editingDraft: '' });
+      set({
+        editingCell: null,
+        editingTitleDraft: '',
+        editingDraft: '',
+        fullNoteModalOpen: false,
+      });
     },
 
     setCellRaw(row, col, raw) {
@@ -2111,6 +2127,11 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
 
       set({ nodes: nextNodes });
       schedulePersist([activeNode.id, ...toDelete]);
+    },
+
+    setFullNoteModalOpen(fullNoteModalOpen) {
+      if (fullNoteModalOpen && !get().editingCell) return;
+      set({ fullNoteModalOpen });
     },
 
     setNoteBarExpanded(noteBarExpanded) {

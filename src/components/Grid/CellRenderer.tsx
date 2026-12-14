@@ -25,9 +25,9 @@ import {
 } from '../Modals/obsidianLivePreview';
 
 const BASE_EDITOR_WIDTH = 210;
-const BASE_EDITOR_HEIGHT = 112;
 const MAX_EDITOR_WIDTH = BASE_EDITOR_WIDTH * 3; // 630px
-const MAX_EDITOR_HEIGHT = BASE_EDITOR_HEIGHT * 3; // 336px
+const getMaxEditorHeight = () =>
+  Math.max(520, Math.min(720, Math.round((typeof window !== 'undefined' ? window.innerHeight : 900) * 0.68)));
 
 interface CellRendererProps {
   row: number;
@@ -106,6 +106,8 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const selectDropdownOption = useWorkbookStore((s) => s.selectDropdownOption);
   const openDropdownEditor = useWorkbookStore((s) => s.openDropdownEditor);
   const setSelection = useWorkbookStore((s) => s.setSelection);
+  const fullNoteModalOpen = useWorkbookStore((s) => s.fullNoteModalOpen);
+  const isInlineEditing = isEditing && !fullNoteModalOpen;
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   useEffect(() => {
@@ -187,12 +189,24 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const computeEditorWidth = (bodyText: string, titleTextVal?: string) => {
     const t = titleTextVal ?? useWorkbookStore.getState().editingTitleDraft ?? '';
     const lines = bodyText.split(/\r?\n/);
+    let maxImageWidth = 0;
     const maxLineLen = Math.max(
       t.length + 2,
-      lines.reduce((m, l) => Math.max(m, l.length), 0)
+      lines.reduce((m, l) => {
+        const mdImg = /^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/.exec(l);
+        const wikiImg = /^\s*!\[\[([^\]]+)\]\]\s*$/.exec(l);
+        if (mdImg || wikiImg) {
+          const rawWidth = mdImg
+            ? /\|(\d+)\s*$/.exec(mdImg[1])?.[1]
+            : /\|(\d+)\s*$/.exec(wikiImg![1])?.[1];
+          maxImageWidth = Math.max(maxImageWidth, rawWidth ? Number(rawWidth) + 24 : 280);
+          return m;
+        }
+        return Math.max(m, l.length);
+      }, 0)
     );
     const fontPx = cell?.style?.fontSize || 12;
-    const estimatedTextWidth = maxLineLen * (fontPx * 0.64) + 28;
+    const estimatedTextWidth = Math.max(maxImageWidth, maxLineLen * (fontPx * 0.64) + 28);
     const minW = Math.max(width, BASE_EDITOR_WIDTH);
     const maxW = Math.max(minW, MAX_EDITOR_WIDTH);
     return Math.min(maxW, Math.max(minW, Math.ceil(estimatedTextWidth)));
@@ -204,7 +218,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   });
 
   useEffect(() => {
-    if (!isEditing || !editorHostRef.current) return;
+    if (!isInlineEditing || !editorHostRef.current) return;
 
     const st = useWorkbookStore.getState();
     const initialDoc = st.editingDraft;
@@ -220,8 +234,9 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
       const text = view.state.doc.toString();
       const nextW = computeEditorWidth(text);
       const minBodyH = 26;
-      const maxBodyH = Math.max(minBodyH, MAX_EDITOR_HEIGHT - 28);
-      const contentH = Math.ceil(view.contentHeight) + 8;
+      const maxBodyH = Math.max(minBodyH, getMaxEditorHeight() - 28);
+      const measuredDomH = Math.ceil(view.contentDOM.getBoundingClientRect().height || 0);
+      const contentH = Math.ceil(Math.max(view.contentHeight, measuredDomH)) + 10;
       const nextH = Math.min(maxBodyH, Math.max(minBodyH, contentH));
       setEditorBox((prev) =>
         prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }
@@ -376,6 +391,13 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
           },
         },
         {
+          key: 'Mod-Enter',
+          run: () => {
+            useWorkbookStore.getState().setFullNoteModalOpen(true);
+            return true;
+          },
+        },
+        {
           key: 'Shift-Enter',
           run: (view) => {
             lastEnterHandledAt = Date.now();
@@ -445,6 +467,8 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             callbacksRef.current.onChangeDraft(update.state.doc.toString());
+          }
+          if (update.docChanged || update.geometryChanged) {
             requestAnimationFrame(() => syncEditorBox(update.view));
           }
           if (update.docChanged || update.selectionSet) {
@@ -512,7 +536,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
 
     const view = new EditorView({ state, parent: editorHostRef.current });
     editorViewRef.current = view;
-    if (focusTarget === 'title' && titleInputRef.current) {
+    if (focusTarget === 'title' && initialDoc === '' && titleInputRef.current) {
       const inp = titleInputRef.current;
       inp.focus();
       const len = inp.value.length;
@@ -520,30 +544,36 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
     } else {
       view.focus();
     }
+    const resizeObs =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => syncEditorBox(view))
+        : null;
+    resizeObs?.observe(view.contentDOM);
     requestAnimationFrame(() => syncEditorBox(view));
 
     return () => {
+      resizeObs?.disconnect();
       view.destroy();
       editorViewRef.current = null;
       setWikiMenu(null);
     };
-    // Mount CodeMirror cleanly when cell enters edit mode
+    // Mount CodeMirror cleanly when inline cell editor opens/closes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEditing]);
+  }, [isInlineEditing]);
 
   // Keep width updated when typing inside the cell Title field
   useEffect(() => {
-    if (!isEditing) return;
+    if (!isInlineEditing) return;
     const bodyText = editorViewRef.current?.state.doc.toString() ?? editingDraft;
     const nextW = computeEditorWidth(bodyText, editingTitleDraft);
     setEditorBox((prev) => (prev.w === nextW ? prev : { ...prev, w: nextW }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEditing, editingTitleDraft]);
+  }, [isInlineEditing, editingTitleDraft]);
 
   // Keep CodeMirror synced when toolbar/external helper updates editingDraft (e.g. Ctrl+. outside editor)
   useEffect(() => {
     const view = editorViewRef.current;
-    if (!isEditing || !view) return;
+    if (!isInlineEditing || !view) return;
     const current = view.state.doc.toString();
     if (editingDraft !== current) {
       view.dispatch({
@@ -551,7 +581,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         selection: { anchor: editingDraft.length },
       });
     }
-  }, [isEditing, editingDraft]);
+  }, [isInlineEditing, editingDraft]);
 
   const cellTitle = cell?.title ?? '';
   const raw = cell?.raw ?? '';
@@ -633,6 +663,12 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
       callbacksRef.current.onCommitEdit({ dRow: 0, dCol: e.shiftKey ? -1 : 1 });
       return;
     }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      useWorkbookStore.getState().setFullNoteModalOpen(true);
+      return;
+    }
     if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
       e.stopPropagation();
@@ -711,7 +747,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         fontStyle: style?.italic ? 'italic' : 'normal',
         textDecoration: style?.strikethrough ? 'line-through' : 'none',
         textAlign: align,
-        overflow: isEditing || dropdownOpen || wrapMode === 'overflow' ? 'visible' : 'hidden',
+        overflow: isInlineEditing || dropdownOpen || wrapMode === 'overflow' ? 'visible' : 'hidden',
         borderRight: borderStyle?.right
           ? activeBorderCss
           : showGridlines
@@ -724,7 +760,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
             : '1px solid transparent',
         borderTop: borderStyle?.top ? activeBorderCss : undefined,
         borderLeft: borderStyle?.left ? activeBorderCss : undefined,
-        zIndex: dropdownOpen ? 40 : isEditing ? 30 : hasContent ? 2 : 1,
+        zIndex: dropdownOpen ? 40 : isInlineEditing ? 30 : hasContent ? 2 : 1,
       }}
     >
       {isSelected && !isAnchor && effectiveBg && (
@@ -734,7 +770,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         />
       )}
 
-      {isEditing ? (
+      {isInlineEditing ? (
         <div
           onMouseDown={(e) => e.stopPropagation()}
           className="relative z-30 flex flex-col border-2 shadow-lg"

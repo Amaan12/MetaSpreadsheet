@@ -285,7 +285,8 @@ export const SpreadsheetGrid: React.FC<{
         state.commandPaletteOpen ||
         state.shortcutsOpen ||
         state.backlinkChoices !== null ||
-        state.dropdownEditorTarget !== null
+        state.dropdownEditorTarget !== null ||
+        state.fullNoteModalOpen
       ) {
         return;
       }

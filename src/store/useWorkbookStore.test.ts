@@ -422,4 +422,31 @@ describe('useWorkbookStore meta-spreadsheet & editing behavior', () => {
     useWorkbookStore.getState().reorderTab(t3, t2);
     expect(useWorkbookStore.getState().nodes.root.tabs.map((t) => t.id)).toEqual([t1, t2, t3]);
   });
+
+  it('opens and collapses fullNoteModalOpen without losing in-progress drafts', () => {
+    const store = useWorkbookStore.getState();
+    store.setCellTitleAndRaw(0, 0, 'Initial Title', 'Initial Body');
+    store.startEditing({ row: 0, col: 0 });
+    expect(useWorkbookStore.getState().fullNoteModalOpen).toBe(false);
+
+    useWorkbookStore.getState().setEditingTitleDraft('Updated Title');
+    useWorkbookStore.getState().setEditingDraft('Updated Body\n![image](assets/pic.png)');
+    useWorkbookStore.getState().setFullNoteModalOpen(true);
+    expect(useWorkbookStore.getState().fullNoteModalOpen).toBe(true);
+    expect(useWorkbookStore.getState().editingTitleDraft).toBe('Updated Title');
+
+    // Collapse back to inline cell editor preserving draft
+    useWorkbookStore.getState().setFullNoteModalOpen(false);
+    expect(useWorkbookStore.getState().fullNoteModalOpen).toBe(false);
+    expect(useWorkbookStore.getState().editingDraft).toBe('Updated Body\n![image](assets/pic.png)');
+
+    // Expand again and commit
+    useWorkbookStore.getState().setFullNoteModalOpen(true);
+    useWorkbookStore.getState().commitEditing();
+    const saved = useWorkbookStore.getState().nodes.root.tabs[0].cells['0:0'];
+    expect(useWorkbookStore.getState().fullNoteModalOpen).toBe(false);
+    expect(useWorkbookStore.getState().editingCell).toBeNull();
+    expect(saved.title).toBe('Updated Title');
+    expect(saved.raw).toBe('Updated Body\n![image](assets/pic.png)');
+  });
 });

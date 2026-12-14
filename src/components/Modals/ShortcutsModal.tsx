@@ -11,6 +11,7 @@ export const ShortcutsModal: React.FC = () => {
     ['Ctrl + Alt + .', 'Zoom out back to parent spreadsheet'],
     ['Alt + ↑ / ↓', 'Traverse bottom sheet tabs (Up: previous sheet, Down: next sheet)'],
     ['Enter / F2', 'Edit cell with Obsidian Live Preview (or commit & move down)'],
+    ['Ctrl + Enter (editing)', 'Expand current note into centered Full-Note Modal'],
     ['Shift + Enter (editing)', 'New line inside cell (auto-continues bullets/tasks/numbers)'],
     ['Tab / Shift + Tab', 'Indent/outdent list lines, or move to next/previous cell'],
     ['Ctrl + .', 'Insert / toggle a bullet (- ) in the active cell'],

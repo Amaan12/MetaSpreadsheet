@@ -62,6 +62,30 @@ class HrWidget extends WidgetType {
   }
 }
 
+export interface ParsedStandaloneImage {
+  alt: string;
+  src: string;
+  wikiTarget?: string;
+}
+
+export function parseStandaloneImageLine(text: string): ParsedStandaloneImage | null {
+  const md = /^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/.exec(text);
+  if (md) {
+    return { alt: md[1], src: md[2] };
+  }
+  const wiki = /^\s*!\[\[([^\]]+)\]\]\s*$/.exec(text);
+  if (wiki) {
+    const parts = wiki[1].split('|');
+    const target = (parts[0] || '').trim();
+    if (!target) return null;
+    const widthCandidate = parts[1]?.trim();
+    const alt = widthCandidate && /^\d+$/.test(widthCandidate) ? `image|${widthCandidate}` : '';
+    const src = /^(https?:|data:|blob:|assets\/)/i.test(target) ? target : `assets/${target}`;
+    return { alt, src, wikiTarget: target };
+  }
+  return null;
+}
+
 class ImageWidget extends WidgetType {
   constructor(
     private readonly alt: string,
@@ -69,7 +93,9 @@ class ImageWidget extends WidgetType {
     private readonly from: number,
     private readonly to: number,
     private readonly resolveAssetUrl: (path: string) => Promise<string | null>,
-    private readonly onOpenLightbox: (url: string) => void
+    private readonly onOpenLightbox: (url: string) => void,
+    private readonly inlineBelow = false,
+    private readonly wikiTarget?: string
   ) {
     super();
   }
@@ -79,13 +105,15 @@ class ImageWidget extends WidgetType {
       other.src === this.src &&
       other.alt === this.alt &&
       other.from === this.from &&
-      other.to === this.to
+      other.to === this.to &&
+      other.inlineBelow === this.inlineBelow &&
+      other.wikiTarget === this.wikiTarget
     );
   }
 
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div');
-    wrap.className = 'cm-obs-img-wrap';
+    wrap.className = this.inlineBelow ? 'cm-obs-img-wrap cm-obs-img-wrap-block' : 'cm-obs-img-wrap';
     const img = document.createElement('img');
     const { alt: cleanAlt, width } = parseImageAltAndSize(this.alt);
     img.alt = cleanAlt || 'note image';
@@ -95,12 +123,23 @@ class ImageWidget extends WidgetType {
       img.style.maxHeight = 'none';
     }
 
+    const notifyMeasure = () => {
+      view.requestMeasure();
+    };
+    img.addEventListener('load', notifyMeasure);
+
     if (this.src.startsWith('assets/')) {
       void this.resolveAssetUrl(this.src).then((url) => {
-        if (url) img.src = url;
+        if (url) {
+          img.src = url;
+          if (img.complete) notifyMeasure();
+        }
       });
     } else {
       img.src = this.src;
+      if (img.complete) {
+        requestAnimationFrame(notifyMeasure);
+      }
     }
 
     img.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -120,16 +159,19 @@ class ImageWidget extends WidgetType {
       let latestW = startW;
 
       const onMove = (ev: MouseEvent) => {
-        latestW = Math.max(48, Math.min(600, Math.round(startW + (ev.clientX - startX))));
+        latestW = Math.max(48, Math.min(720, Math.round(startW + (ev.clientX - startX))));
         img.style.width = `${latestW}px`;
         img.style.maxHeight = 'none';
+        view.requestMeasure();
       };
 
       const onUp = () => {
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
         if (Math.round(latestW) !== Math.round(startW)) {
-          const replacement = formatImageMarkdown(this.alt, this.src, latestW);
+          const replacement = this.wikiTarget
+            ? `![[${this.wikiTarget}|${Math.round(latestW)}]]`
+            : formatImageMarkdown(this.alt, this.src, latestW);
           view.dispatch({
             changes: { from: this.from, to: this.to, insert: replacement },
           });
@@ -221,23 +263,47 @@ export function createObsidianLivePreview(options: {
                 continue;
               }
 
-              // Standalone Image
-              const imgMatch = /^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/.exec(text);
-              if (!active && imgMatch) {
-                items.push({
-                  from: line.from,
-                  to: line.to,
-                  deco: Decoration.replace({
-                    widget: new ImageWidget(
-                      imgMatch[1],
-                      imgMatch[2],
-                      line.from,
-                      line.to,
-                      options.resolveAssetUrl,
-                      options.onOpenLightbox
-                    ),
-                  }),
-                });
+              // Standalone Image (![alt](src) or ![[image.png]])
+              // When cursor is off the line (!active), hide markdown syntax;
+              // when cursor is on the line (active), keep markdown visible AND render image below it so it still contributes height.
+              const imgMatch = parseStandaloneImageLine(text);
+              if (imgMatch) {
+                if (!active) {
+                  items.push({
+                    from: line.from,
+                    to: line.to,
+                    deco: Decoration.replace({
+                      widget: new ImageWidget(
+                        imgMatch.alt,
+                        imgMatch.src,
+                        line.from,
+                        line.to,
+                        options.resolveAssetUrl,
+                        options.onOpenLightbox,
+                        false,
+                        imgMatch.wikiTarget
+                      ),
+                    }),
+                  });
+                } else {
+                  items.push({
+                    from: line.to,
+                    to: line.to,
+                    deco: Decoration.widget({
+                      widget: new ImageWidget(
+                        imgMatch.alt,
+                        imgMatch.src,
+                        line.from,
+                        line.to,
+                        options.resolveAssetUrl,
+                        options.onOpenLightbox,
+                        true,
+                        imgMatch.wikiTarget
+                      ),
+                      side: 1,
+                    }),
+                  });
+                }
                 lineNum++;
                 continue;
               }
@@ -313,6 +379,7 @@ export function createObsidianLivePreview(options: {
               const wikiRegex = /\[\[([^\]]+)\]\]/g;
               let wm: RegExpExecArray | null;
               while ((wm = wikiRegex.exec(text)) !== null) {
+                if (wm.index > 0 && text[wm.index - 1] === '!') continue;
                 const full = wm[0];
                 const inner = wm[1];
                 const mFrom = line.from + wm.index;
@@ -443,23 +510,16 @@ export function createObsidianLivePreview(options: {
   );
 }
 
-export const miniCellEditorTheme = EditorView.theme({
+const sharedObsidianThemeRules = {
   '&': {
     height: '100%',
     width: '100%',
-    fontSize: '12px',
     backgroundColor: 'var(--bg-surface)',
     color: 'var(--text-primary)',
     fontFamily: 'inherit',
   },
-  '.cm-scroller': {
-    overflow: 'auto',
-    padding: '4px 6px',
-    fontFamily: 'inherit',
-  },
   '.cm-content': {
     padding: '0',
-    lineHeight: '1.42',
     caretColor: 'var(--border-selection)',
   },
   '&.cm-focused': {
@@ -557,16 +617,20 @@ export const miniCellEditorTheme = EditorView.theme({
     height: '1px',
   },
   '.cm-obs-img-wrap': {
-    margin: '3px 0',
+    margin: '4px 0',
     position: 'relative',
     display: 'inline-block',
     maxWidth: '100%',
+  },
+  '.cm-obs-img-wrap-block': {
+    display: 'block',
+    width: 'fit-content',
   },
   '.cm-obs-img-wrap:hover .cm-obs-img-resize': {
     opacity: '1',
   },
   '.cm-obs-img': {
-    maxHeight: '120px',
+    maxHeight: '220px',
     maxWidth: '100%',
     height: 'auto',
     borderRadius: '6px',
@@ -587,5 +651,43 @@ export const miniCellEditorTheme = EditorView.theme({
     opacity: '0',
     transition: 'opacity 120ms ease',
     boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+  },
+};
+
+export const miniCellEditorTheme = EditorView.theme({
+  ...sharedObsidianThemeRules,
+  '&': {
+    ...sharedObsidianThemeRules['&'],
+    fontSize: '12px',
+  },
+  '.cm-scroller': {
+    overflow: 'auto',
+    padding: '4px 6px',
+    fontFamily: 'inherit',
+  },
+  '.cm-content': {
+    ...sharedObsidianThemeRules['.cm-content'],
+    lineHeight: '1.42',
+  },
+});
+
+export const fullNoteEditorTheme = EditorView.theme({
+  ...sharedObsidianThemeRules,
+  '&': {
+    ...sharedObsidianThemeRules['&'],
+    fontSize: '14px',
+  },
+  '.cm-scroller': {
+    overflow: 'auto',
+    padding: '16px 24px 32px',
+    fontFamily: 'inherit',
+  },
+  '.cm-content': {
+    ...sharedObsidianThemeRules['.cm-content'],
+    lineHeight: '1.65',
+  },
+  '.cm-obs-img': {
+    ...sharedObsidianThemeRules['.cm-obs-img'],
+    maxHeight: '460px',
   },
 });

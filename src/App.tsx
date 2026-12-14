@@ -11,6 +11,7 @@ import { ShortcutsModal } from './components/Modals/ShortcutsModal';
 import { ImageLightbox } from './components/Modals/ImageLightbox';
 import { BacklinkPickerModal } from './components/Modals/BacklinkPickerModal';
 import { DropdownEditorModal } from './components/Modals/DropdownEditorModal';
+import { FullNoteModal } from './components/Modals/FullNoteModal';
 
 export const App: React.FC = () => {
   const { initApp, zoomOut } = useWorkbookStore();
@@ -49,6 +50,7 @@ export const App: React.FC = () => {
       <ImageLightbox />
       <BacklinkPickerModal />
       <DropdownEditorModal />
+      <FullNoteModal />
     </div>
   );
 };
