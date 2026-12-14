@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import type { BacklinkMatch, BorderLineStyle, CellData, SheetNode } from '../../types/sheet';
 import { evaluateCellValue, formatEvaluatedValue } from '../../engine/formula';
@@ -13,6 +13,8 @@ import {
   resolveDropdownPillColors,
 } from '../../utils/dropdowns';
 import {
+  applyIndent4,
+  applyOutdent4,
   applySmartNewline,
   extractWikilinkQueryBeforeCursor,
   togglePrefixOnLines,
@@ -354,7 +356,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
             }
             const line = view.state.doc.lineAt(view.state.selection.main.from);
             if (/^\s*(?:[-*]|\d+[.)])\s/.test(line.text)) {
-              return indentMore(view);
+              return applyDocTransform(view, applyIndent4);
             }
             callbacksRef.current.onCommitEdit({ dRow: 0, dCol: 1 });
             return true;
@@ -362,7 +364,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
           shift: (view) => {
             const line = view.state.doc.lineAt(view.state.selection.main.from);
             if (/^\s*(?:[-*]|\d+[.)])\s/.test(line.text)) {
-              return indentLess(view);
+              return applyDocTransform(view, applyOutdent4);
             }
             callbacksRef.current.onCommitEdit({ dRow: 0, dCol: -1 });
             return true;

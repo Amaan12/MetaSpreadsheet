@@ -7,6 +7,8 @@ import type { BacklinkMatch } from '../../types/sheet';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { formatCellRef, makeCellKey } from '../../utils/coords';
 import {
+  applyIndent4,
+  applyOutdent4,
   applySmartNewline,
   extractWikilinkQueryBeforeCursor,
   togglePrefixOnLines,
@@ -214,66 +216,13 @@ export const FullNoteModal: React.FC = () => {
               applyWikiCompletionRef.current(pick);
               return true;
             }
-            const sel = view.state.selection.main;
-            const doc = view.state.doc;
-            const startLine = doc.lineAt(sel.from);
-            const endLine = doc.lineAt(sel.to);
-            if (
-              startLine.number !== endLine.number ||
-              /^\s*(?:[-*]|\d+[.)])\s/.test(startLine.text)
-            ) {
-              const changes: Array<{ from: number; to: number; insert: string }> = [];
-              let count = 0;
-              for (let ln = startLine.number; ln <= endLine.number; ln++) {
-                const l = doc.line(ln);
-                changes.push({ from: l.from, to: l.from, insert: '    ' });
-                count++;
-              }
-              view.dispatch({
-                changes,
-                selection: sel.empty
-                  ? { anchor: sel.from + 4 }
-                  : { anchor: sel.from + 4, head: sel.to + 4 * count },
-              });
-              return true;
-            }
-            view.dispatch({
-              changes: { from: sel.from, to: sel.to, insert: '    ' },
-              selection: { anchor: sel.from + 4 },
-            });
-            return true;
+            return applyDocTransform(view, applyIndent4);
           },
-          shift: (view) => {
-            const sel = view.state.selection.main;
-            const doc = view.state.doc;
-            const startLine = doc.lineAt(sel.from);
-            const endLine = doc.lineAt(sel.to);
-            const changes: Array<{ from: number; to: number; insert: string }> = [];
-            let firstRemoved = 0;
-            let totalRemoved = 0;
-            for (let ln = startLine.number; ln <= endLine.number; ln++) {
-              const l = doc.line(ln);
-              const match = /^(?: {1,4}|\t)/.exec(l.text);
-              if (match) {
-                const len = match[0].length;
-                if (ln === startLine.number) firstRemoved = len;
-                totalRemoved += len;
-                changes.push({ from: l.from, to: l.from + len, insert: '' });
-              }
-            }
-            if (changes.length > 0) {
-              view.dispatch({
-                changes,
-                selection: sel.empty
-                  ? { anchor: Math.max(startLine.from, sel.from - firstRemoved) }
-                  : {
-                      anchor: Math.max(startLine.from, sel.from - firstRemoved),
-                      head: Math.max(startLine.from, sel.to - totalRemoved),
-                    },
-              });
-            }
-            return true;
-          },
+          shift: (view) => applyDocTransform(view, applyOutdent4),
+        },
+        {
+          key: 'Shift-Tab',
+          run: (view) => applyDocTransform(view, applyOutdent4),
         },
         {
           key: 'Shift-Enter',
@@ -312,6 +261,7 @@ export const FullNoteModal: React.FC = () => {
       selection: { anchor: initialDoc.length },
       extensions: [
         modalKeymap,
+        EditorState.tabSize.of(4),
         history(),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         markdown({ addKeymap: false }),
@@ -418,6 +368,14 @@ export const FullNoteModal: React.FC = () => {
       e.preventDefault();
       e.stopPropagation();
       setFullNoteModalOpen(false);
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.shiftKey) {
+        editorViewRef.current?.focus();
+      }
       return;
     }
     if (e.key === 'Enter' || e.key === 'ArrowDown') {

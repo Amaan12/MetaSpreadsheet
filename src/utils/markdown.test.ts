@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyIndent4,
+  applyOutdent4,
   applySmartNewline,
   extractWikilinkQueryBeforeCursor,
   hasRichMarkdownSyntax,
@@ -87,5 +89,31 @@ describe('Obsidian Markdown parser and editor helpers', () => {
     });
     expect(extractWikilinkQueryBeforeCursor('Done [[Proj]] next', 18)).toBeNull();
     expect(extractWikilinkQueryBeforeCursor('Multi [[line\nbreak', 18)).toBeNull();
+  });
+
+  it('indents and outdents 4 spaces cleanly across plain, list, and multi-line text', () => {
+    const plain = applyIndent4('hello', 0, 0);
+    expect(plain).toEqual({ nextText: '    hello', nextStart: 4, nextEnd: 4 });
+    expect(applyOutdent4(plain.nextText, plain.nextStart, plain.nextEnd)).toEqual({
+      nextText: 'hello',
+      nextStart: 0,
+      nextEnd: 0,
+    });
+
+    const list = applyIndent4('- Bullet item', 13, 13);
+    expect(list).toEqual({ nextText: '    - Bullet item', nextStart: 17, nextEnd: 17 });
+    expect(applyOutdent4(list.nextText, list.nextStart, list.nextEnd)).toEqual({
+      nextText: '- Bullet item',
+      nextStart: 13,
+      nextEnd: 13,
+    });
+
+    const multi = applyIndent4('Alpha\nBeta', 1, 8);
+    expect(multi).toEqual({ nextText: '    Alpha\n    Beta', nextStart: 5, nextEnd: 16 });
+    expect(applyOutdent4(multi.nextText, multi.nextStart, multi.nextEnd)).toEqual({
+      nextText: 'Alpha\nBeta',
+      nextStart: 1,
+      nextEnd: 8,
+    });
   });
 });

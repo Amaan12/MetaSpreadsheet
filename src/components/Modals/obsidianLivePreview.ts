@@ -308,6 +308,16 @@ export function createObsidianLivePreview(options: {
                 continue;
               }
 
+              // Style leading indentation with monospace width so 4 spaces read as a true 4-space tab stop
+              const leadingWs = /^( +)/.exec(text);
+              if (leadingWs) {
+                items.push({
+                  from: line.from,
+                  to: line.from + leadingWs[1].length,
+                  deco: Decoration.mark({ class: 'cm-obs-indent' }),
+                });
+              }
+
               // Task checkbox (- [ ] or - [x])
               const task = /^(\s*)([-*]\s+\[)([ xX])(\]\s?)/.exec(text);
               if (task) {
@@ -521,6 +531,10 @@ const sharedObsidianThemeRules = {
   '.cm-content': {
     padding: '0',
     caretColor: 'var(--border-selection)',
+    tabSize: '4',
+  },
+  '.cm-obs-indent': {
+    fontFamily: "'JetBrains Mono', 'Inconsolata', monospace",
   },
   '&.cm-focused': {
     outline: 'none',

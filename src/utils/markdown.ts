@@ -400,3 +400,69 @@ export function applySmartNewline(
 
   return { nextText: `${before}\n${after}`, nextCursor: before.length + 1 };
 }
+
+export function applyIndent4(
+  text: string,
+  selStart: number,
+  selEnd: number
+): { nextText: string; nextStart: number; nextEnd: number } {
+  const indent = '    ';
+  const lineStart = text.lastIndexOf('\n', Math.max(0, selStart - 1)) + 1;
+  const nextNl = text.indexOf('\n', selEnd);
+  const lineEnd = nextNl === -1 ? text.length : nextNl;
+  const slice = text.slice(lineStart, lineEnd);
+  const lines = slice.split('\n');
+  const isMultiLine = lines.length > 1;
+  const isList = /^\s*(?:[-*]|\d+[.)])\s/.test(lines[0]);
+
+  if (isMultiLine || isList) {
+    const updated = lines.map((l) => `${indent}${l}`).join('\n');
+    return {
+      nextText: text.slice(0, lineStart) + updated + text.slice(lineEnd),
+      nextStart: selStart + 4,
+      nextEnd: selStart === selEnd ? selStart + 4 : selEnd + 4 * lines.length,
+    };
+  }
+
+  return {
+    nextText: text.slice(0, selStart) + indent + text.slice(selEnd),
+    nextStart: selStart + 4,
+    nextEnd: selStart + 4,
+  };
+}
+
+export function applyOutdent4(
+  text: string,
+  selStart: number,
+  selEnd: number
+): { nextText: string; nextStart: number; nextEnd: number } {
+  const lineStart = text.lastIndexOf('\n', Math.max(0, selStart - 1)) + 1;
+  const nextNl = text.indexOf('\n', selEnd);
+  const lineEnd = nextNl === -1 ? text.length : nextNl;
+  const slice = text.slice(lineStart, lineEnd);
+  const lines = slice.split('\n');
+
+  let firstRemoved = 0;
+  let totalRemoved = 0;
+  const updated = lines.map((l, idx) => {
+    const match = /^(?: {1,4}|\t)/.exec(l);
+    if (!match) return l;
+    const len = match[0].length;
+    if (idx === 0) firstRemoved = len;
+    totalRemoved += len;
+    return l.slice(len);
+  });
+
+  if (totalRemoved === 0) {
+    return { nextText: text, nextStart: selStart, nextEnd: selEnd };
+  }
+
+  const nextStart = Math.max(lineStart, selStart - firstRemoved);
+  const nextEnd =
+    selStart === selEnd ? nextStart : Math.max(nextStart, selEnd - totalRemoved);
+  return {
+    nextText: text.slice(0, lineStart) + updated.join('\n') + text.slice(lineEnd),
+    nextStart,
+    nextEnd,
+  };
+}
