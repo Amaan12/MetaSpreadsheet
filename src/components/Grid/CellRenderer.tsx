@@ -25,7 +25,7 @@ import {
 } from '../Modals/obsidianLivePreview';
 
 const BASE_EDITOR_WIDTH = 210;
-const MAX_EDITOR_WIDTH = BASE_EDITOR_WIDTH * 3; // 630px
+const MAX_EDITOR_WIDTH = BASE_EDITOR_WIDTH * 3; // 630px (also default inline note width)
 const getMaxEditorHeight = () =>
   Math.max(520, Math.min(720, Math.round((typeof window !== 'undefined' ? window.innerHeight : 900) * 0.68)));
 
@@ -186,34 +186,10 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
     getTitledCells,
   };
 
-  const computeEditorWidth = (bodyText: string, titleTextVal?: string) => {
-    const t = titleTextVal ?? useWorkbookStore.getState().editingTitleDraft ?? '';
-    const lines = bodyText.split(/\r?\n/);
-    let maxImageWidth = 0;
-    const maxLineLen = Math.max(
-      t.length + 2,
-      lines.reduce((m, l) => {
-        const mdImg = /^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/.exec(l);
-        const wikiImg = /^\s*!\[\[([^\]]+)\]\]\s*$/.exec(l);
-        if (mdImg || wikiImg) {
-          const rawWidth = mdImg
-            ? /\|(\d+)\s*$/.exec(mdImg[1])?.[1]
-            : /\|(\d+)\s*$/.exec(wikiImg![1])?.[1];
-          maxImageWidth = Math.max(maxImageWidth, rawWidth ? Number(rawWidth) + 24 : 280);
-          return m;
-        }
-        return Math.max(m, l.length);
-      }, 0)
-    );
-    const fontPx = cell?.style?.fontSize || 12;
-    const estimatedTextWidth = Math.max(maxImageWidth, maxLineLen * (fontPx * 0.64) + 28);
-    const minW = Math.max(width, BASE_EDITOR_WIDTH);
-    const maxW = Math.max(minW, MAX_EDITOR_WIDTH);
-    return Math.min(maxW, Math.max(minW, Math.ceil(estimatedTextWidth)));
-  };
+  const getDefaultEditorWidth = () => Math.max(width, MAX_EDITOR_WIDTH);
 
   const [editorBox, setEditorBox] = useState<{ w: number; h: number }>({
-    w: Math.max(width, BASE_EDITOR_WIDTH),
+    w: Math.max(width, MAX_EDITOR_WIDTH),
     h: 28,
   });
 
@@ -222,21 +198,23 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
 
     const st = useWorkbookStore.getState();
     const initialDoc = st.editingDraft;
-    const initialTitle = st.editingTitleDraft;
     const focusTarget = st.editingFocusTarget;
-    const initialW = computeEditorWidth(initialDoc, initialTitle);
-    setEditorBox({ w: initialW, h: 28 });
+    const defaultW = getDefaultEditorWidth();
+    setEditorBox({ w: defaultW, h: 28 });
     setWikiMenu(null);
 
     let lastEnterHandledAt = Date.now();
 
     const syncEditorBox = (view: EditorView) => {
-      const text = view.state.doc.toString();
-      const nextW = computeEditorWidth(text);
+      const nextW = getDefaultEditorWidth();
       const minBodyH = 26;
       const maxBodyH = Math.max(minBodyH, getMaxEditorHeight() - 28);
-      const measuredDomH = Math.ceil(view.contentDOM.getBoundingClientRect().height || 0);
-      const contentH = Math.ceil(Math.max(view.contentHeight, measuredDomH)) + 10;
+      // Measure span of actual .cm-line children so .cm-content's 100% min-height never causes a +10px feedback loop
+      const firstEl = view.contentDOM.firstElementChild as HTMLElement | null;
+      const lastEl = view.contentDOM.lastElementChild as HTMLElement | null;
+      const linesSpanH =
+        firstEl && lastEl ? lastEl.offsetTop + lastEl.offsetHeight - firstEl.offsetTop : 0;
+      const contentH = Math.ceil(Math.max(linesSpanH, view.contentHeight)) + 10;
       const nextH = Math.min(maxBodyH, Math.max(minBodyH, contentH));
       setEditorBox((prev) =>
         prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }
@@ -549,9 +527,15 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         ? new ResizeObserver(() => syncEditorBox(view))
         : null;
     resizeObs?.observe(view.contentDOM);
+    const onImgLoad = () => {
+      view.requestMeasure();
+      requestAnimationFrame(() => syncEditorBox(view));
+    };
+    view.contentDOM.addEventListener('load', onImgLoad, true);
     requestAnimationFrame(() => syncEditorBox(view));
 
     return () => {
+      view.contentDOM.removeEventListener('load', onImgLoad, true);
       resizeObs?.disconnect();
       view.destroy();
       editorViewRef.current = null;
@@ -561,14 +545,13 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isInlineEditing]);
 
-  // Keep width updated when typing inside the cell Title field
+  // Keep default width synced if underlying column width exceeds MAX_EDITOR_WIDTH
   useEffect(() => {
     if (!isInlineEditing) return;
-    const bodyText = editorViewRef.current?.state.doc.toString() ?? editingDraft;
-    const nextW = computeEditorWidth(bodyText, editingTitleDraft);
+    const nextW = getDefaultEditorWidth();
     setEditorBox((prev) => (prev.w === nextW ? prev : { ...prev, w: nextW }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isInlineEditing, editingTitleDraft]);
+  }, [isInlineEditing, width]);
 
   // Keep CodeMirror synced when toolbar/external helper updates editingDraft (e.g. Ctrl+. outside editor)
   useEffect(() => {
