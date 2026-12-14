@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Minimize2 } from 'lucide-react';
 import { EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import type { BacklinkMatch } from '../../types/sheet';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
@@ -39,6 +38,7 @@ export const FullNoteModal: React.FC = () => {
   const titleInputRef = useRef<HTMLInputElement>(null);
   const editorHostRef = useRef<HTMLDivElement>(null);
   const editorViewRef = useRef<EditorView | null>(null);
+  const lastEnterHandledAtRef = useRef(0);
   const [wikiMenu, setWikiMenu] = useState<WikiAutocompleteState | null>(null);
   const wikiMenuRef = useRef<WikiAutocompleteState | null>(null);
   wikiMenuRef.current = wikiMenu;
@@ -132,6 +132,7 @@ export const FullNoteModal: React.FC = () => {
     };
 
     const insertSmartNewline = (view: EditorView) => {
+      lastEnterHandledAtRef.current = Date.now();
       const menu = wikiMenuRef.current;
       if (menu && menu.matches.length > 0) {
         const pick = menu.matches[menu.activeIdx] || menu.matches[0];
@@ -214,18 +215,64 @@ export const FullNoteModal: React.FC = () => {
               return true;
             }
             const sel = view.state.selection.main;
-            const line = view.state.doc.lineAt(sel.from);
-            if (/^\s*(?:[-*]|\d+[.)])\s/.test(line.text)) {
-              return indentMore(view);
+            const doc = view.state.doc;
+            const startLine = doc.lineAt(sel.from);
+            const endLine = doc.lineAt(sel.to);
+            if (
+              startLine.number !== endLine.number ||
+              /^\s*(?:[-*]|\d+[.)])\s/.test(startLine.text)
+            ) {
+              const changes: Array<{ from: number; to: number; insert: string }> = [];
+              let count = 0;
+              for (let ln = startLine.number; ln <= endLine.number; ln++) {
+                const l = doc.line(ln);
+                changes.push({ from: l.from, to: l.from, insert: '    ' });
+                count++;
+              }
+              view.dispatch({
+                changes,
+                selection: sel.empty
+                  ? { anchor: sel.from + 4 }
+                  : { anchor: sel.from + 4, head: sel.to + 4 * count },
+              });
+              return true;
             }
             view.dispatch({
-              changes: { from: sel.from, to: sel.to, insert: '  ' },
-              selection: { anchor: sel.from + 2 },
+              changes: { from: sel.from, to: sel.to, insert: '    ' },
+              selection: { anchor: sel.from + 4 },
             });
             return true;
           },
           shift: (view) => {
-            return indentLess(view);
+            const sel = view.state.selection.main;
+            const doc = view.state.doc;
+            const startLine = doc.lineAt(sel.from);
+            const endLine = doc.lineAt(sel.to);
+            const changes: Array<{ from: number; to: number; insert: string }> = [];
+            let firstRemoved = 0;
+            let totalRemoved = 0;
+            for (let ln = startLine.number; ln <= endLine.number; ln++) {
+              const l = doc.line(ln);
+              const match = /^(?: {1,4}|\t)/.exec(l.text);
+              if (match) {
+                const len = match[0].length;
+                if (ln === startLine.number) firstRemoved = len;
+                totalRemoved += len;
+                changes.push({ from: l.from, to: l.from + len, insert: '' });
+              }
+            }
+            if (changes.length > 0) {
+              view.dispatch({
+                changes,
+                selection: sel.empty
+                  ? { anchor: Math.max(startLine.from, sel.from - firstRemoved) }
+                  : {
+                      anchor: Math.max(startLine.from, sel.from - firstRemoved),
+                      head: Math.max(startLine.from, sel.to - totalRemoved),
+                    },
+              });
+            }
+            return true;
           },
         },
         {
@@ -288,6 +335,25 @@ export const FullNoteModal: React.FC = () => {
               e.stopPropagation();
               setEditingDraft(view.state.doc.toString());
               useWorkbookStore.getState().followBacklink(linkTarget);
+              return true;
+            }
+            return false;
+          },
+          keypress(e) {
+            if (e.key === 'Enter' && Date.now() - lastEnterHandledAtRef.current < 100) {
+              e.preventDefault();
+              return true;
+            }
+            return false;
+          },
+          beforeinput(e) {
+            const isNewline =
+              e.inputType === 'insertParagraph' ||
+              e.inputType === 'insertLineBreak' ||
+              e.data === '\n' ||
+              e.data === '\r';
+            if (isNewline && Date.now() - lastEnterHandledAtRef.current < 100) {
+              e.preventDefault();
               return true;
             }
             return false;
@@ -355,6 +421,9 @@ export const FullNoteModal: React.FC = () => {
       return;
     }
     if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      if (e.key === 'Enter') {
+        lastEnterHandledAtRef.current = Date.now();
+      }
       e.preventDefault();
       e.stopPropagation();
       editorViewRef.current?.focus();
@@ -384,60 +453,11 @@ export const FullNoteModal: React.FC = () => {
           fontFamily: cell?.style?.fontFamily || 'inherit',
         }}
       >
-        {/* Top Header */}
-        <div
-          className="flex shrink-0 items-center justify-between gap-3 border-b px-5 py-3"
-          style={{
-            backgroundColor: 'var(--bg-chrome)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <span
-              className="rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold"
-              style={{
-                backgroundColor: 'var(--bg-badge)',
-                color: 'var(--text-badge)',
-              }}
-            >
-              {cellRefLabel}
-            </span>
-            {activeTab && (
-              <span className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
-                {activeTab.name}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setFullNoteModalOpen(false)}
-              title="Collapse back to cell editor (Ctrl+Enter)"
-              className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-black/5"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <Minimize2 size={13} />
-              <span>Cell view</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => commitEditing()}
-              title="Save and close (Esc)"
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-              style={{ backgroundColor: 'var(--border-selection)' }}
-            >
-              <Check size={13} />
-              <span>Done</span>
-            </button>
-          </div>
-        </div>
-
         {/* Title Input */}
-        <div className="shrink-0 border-b px-6 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div
+          className="shrink-0 border-b px-6 pt-5 pb-3.5"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <input
             ref={titleInputRef}
             type="text"
@@ -446,7 +466,7 @@ export const FullNoteModal: React.FC = () => {
             onKeyDown={handleTitleKeyDown}
             placeholder="Note title / cell label..."
             aria-label="Full note title"
-            className="w-full bg-transparent text-lg font-semibold outline-none placeholder:opacity-40"
+            className="w-full bg-transparent text-2xl font-bold tracking-tight outline-none placeholder:opacity-40"
             style={{ color: 'var(--text-primary)' }}
           />
         </div>
@@ -498,19 +518,6 @@ export const FullNoteModal: React.FC = () => {
               )}
             </div>
           )}
-        </div>
-
-        {/* Footer Hint */}
-        <div
-          className="flex shrink-0 items-center justify-between border-t px-5 py-2 text-[11px]"
-          style={{
-            backgroundColor: 'var(--bg-chrome)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-muted)',
-          }}
-        >
-          <span>Enter: newline • Tab: indent • Ctrl+. bullet • Ctrl+/ numbered • Paste/drop images</span>
-          <span>Ctrl+Enter: cell view • Esc: save &amp; close</span>
         </div>
       </div>
     </div>
