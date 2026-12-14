@@ -331,6 +331,14 @@ export const SpreadsheetGrid: React.FC<{
 
       if (isTextField || state.editingCell) return;
 
+      // Ctrl+Enter -> Open selected cell directly in centered Full-Note Modal
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === 'Enter') {
+        e.preventDefault();
+        state.startEditing(state.selection.anchor);
+        state.setFullNoteModalOpen(true);
+        return;
+      }
+
       // Ctrl+A -> Select all cells in the sheet (prevent browser page text selection)
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a') {
         e.preventDefault();

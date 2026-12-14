@@ -321,7 +321,14 @@ export const FullNoteModal: React.FC = () => {
 
     const view = new EditorView({ state, parent: editorHostRef.current });
     editorViewRef.current = view;
-    requestAnimationFrame(() => view.focus());
+    requestAnimationFrame(() => {
+      const st = useWorkbookStore.getState();
+      if (st.editingTitleDraft === '' && st.editingDraft === '' && titleInputRef.current) {
+        titleInputRef.current.focus();
+      } else {
+        view.focus();
+      }
+    });
 
     return () => {
       view.destroy();
