@@ -309,6 +309,19 @@ export const SpreadsheetGrid: React.FC<{
         state.zoomIntoCell(row, col, getCellRectByKey(makeCellKey(row, col)));
         return;
       }
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        !state.editingCell &&
+        !isTextField &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+      ) {
+        e.preventDefault();
+        state.switchTabByOffset(e.key === 'ArrowUp' ? -1 : 1);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         state.setCommandPaletteOpen(true);

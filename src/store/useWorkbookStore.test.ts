@@ -378,4 +378,48 @@ describe('useWorkbookStore meta-spreadsheet & editing behavior', () => {
     tab = useWorkbookStore.getState().nodes.root.tabs[0];
     expect(tab.cells['1:0'].dropdown?.options.map((o) => o.label)).toEqual(['Pending', 'Blocked']);
   });
+
+  it('traverses bottom tabs with switchTabByOffset and reorders tabs with reorderTab', () => {
+    const store = useWorkbookStore.getState();
+    const t1 = store.nodes.root.tabs[0].id;
+    store.addTab();
+    const t2 = useWorkbookStore.getState().nodes.root.activeTabId;
+    useWorkbookStore.getState().addTab();
+    const t3 = useWorkbookStore.getState().nodes.root.activeTabId;
+
+    // Order is [t1, t2, t3], currently on t3
+    expect(useWorkbookStore.getState().nodes.root.tabs.map((t) => t.id)).toEqual([t1, t2, t3]);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t3);
+
+    // Alt+Up (-1): Sheet3 -> Sheet2 -> Sheet1, clamps at Sheet1
+    useWorkbookStore.getState().switchTabByOffset(-1);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t2);
+    useWorkbookStore.getState().switchTabByOffset(-1);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t1);
+    useWorkbookStore.getState().switchTabByOffset(-1);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t1);
+
+    // Alt+Down (+1): Sheet1 -> Sheet2 -> Sheet3, clamps at Sheet3
+    useWorkbookStore.getState().switchTabByOffset(1);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t2);
+    useWorkbookStore.getState().switchTabByOffset(1);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t3);
+    useWorkbookStore.getState().switchTabByOffset(1);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t3);
+
+    // Reorder: drag t3 onto t1 -> [t3, t1, t2]
+    useWorkbookStore.getState().reorderTab(t3, t1);
+    expect(useWorkbookStore.getState().nodes.root.tabs.map((t) => t.id)).toEqual([t3, t1, t2]);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t3);
+
+    // Traverse down from t3 after reorder -> goes to t1 -> t2
+    useWorkbookStore.getState().switchTabByOffset(1);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t1);
+    useWorkbookStore.getState().switchTabByOffset(1);
+    expect(useWorkbookStore.getState().nodes.root.activeTabId).toBe(t2);
+
+    // Reorder: drag t3 onto t2 -> [t1, t2, t3]
+    useWorkbookStore.getState().reorderTab(t3, t2);
+    expect(useWorkbookStore.getState().nodes.root.tabs.map((t) => t.id)).toEqual([t1, t2, t3]);
+  });
 });

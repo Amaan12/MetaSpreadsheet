@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpLeft, ChevronDown, ChevronRight, Home, Layers, Menu, Plus, Star } from 'lucide-react';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import { evaluateCellValue } from '../../engine/formula';
@@ -21,6 +21,7 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({ onZoomOutWithMorph }
     renameTab,
     deleteTab,
     duplicateTab,
+    reorderTab,
     setTabColor,
     jumpToBreadcrumb,
   } = useWorkbookStore();
@@ -29,12 +30,21 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({ onZoomOutWithMorph }
   const [nameDraft, setNameDraft] = useState('');
   const [menuTabId, setMenuTabId] = useState<string | null>(null);
   const [showAllSheets, setShowAllSheets] = useState(false);
+  const [dragTabId, setDragTabId] = useState<string | null>(null);
+  const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
+  const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const activeNode = nodes[activeNodeId];
   const tabs = activeNode?.tabs || [];
   const activeTab = tabs.find((t) => t.id === activeNode?.activeTabId) || tabs[0];
   const depth = breadcrumbs.length - 1;
   const activeCellRef = formatSelectionRef(selection);
+
+  useEffect(() => {
+    if (activeTab?.id) {
+      tabRefs.current[activeTab.id]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeTab?.id]);
 
   const stats = useMemo(() => {
     if (!activeTab) return null;
@@ -129,10 +139,20 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({ onZoomOutWithMorph }
         </div>
 
         <div className="ml-1 flex items-center gap-0.5">
-          {tabs.map((tab) => {
+          {tabs.map((tab, tabIdx) => {
             const isActive = tab.id === activeTab?.id;
+            const dragIdx = dragTabId ? tabs.findIndex((t) => t.id === dragTabId) : -1;
+            const isDropTarget = dragOverTabId === tab.id && dragTabId !== null && dragTabId !== tab.id;
+            const dropSide = dragIdx > tabIdx ? 'left' : 'right';
+
             return (
-              <div key={tab.id} className="relative flex items-center">
+              <div
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                className="relative flex items-center"
+              >
                 {editingTabId === tab.id ? (
                   <input
                     autoFocus
@@ -159,18 +179,61 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({ onZoomOutWithMorph }
                   />
                 ) : (
                   <div
+                    data-tab-id={tab.id}
+                    draggable={menuTabId !== tab.id}
+                    onDragStart={(e) => {
+                      setDragTabId(tab.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', tab.id);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragTabId && dragTabId !== tab.id && dragOverTabId !== tab.id) {
+                        setDragOverTabId(tab.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverTabId === tab.id) {
+                        setDragOverTabId(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const srcId = dragTabId || e.dataTransfer.getData('text/plain');
+                      if (srcId && srcId !== tab.id) {
+                        reorderTab(srcId, tab.id);
+                      }
+                      setDragTabId(null);
+                      setDragOverTabId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragTabId(null);
+                      setDragOverTabId(null);
+                    }}
                     onClick={() => switchTab(tab.id)}
                     onDoubleClick={() => {
                       setEditingTabId(tab.id);
                       setNameDraft(tab.name);
                     }}
-                    className="group relative flex h-8 cursor-pointer items-center gap-1 rounded-t-md px-3 text-xs font-medium transition-colors"
+                    title="Click to switch • Drag to reorder • Double-click to rename (Alt+↑/↓)"
+                    className={`group relative flex h-8 cursor-grab active:cursor-grabbing items-center gap-1 rounded-t-md px-3 text-xs font-medium transition-colors ${
+                      dragTabId === tab.id ? 'opacity-45' : ''
+                    }`}
                     style={{
                       backgroundColor: isActive ? 'var(--bg-tab-active)' : 'transparent',
                       color: isActive ? 'var(--text-accent)' : 'var(--text-secondary)',
                       borderBottom: tab.color ? `3px solid ${tab.color}` : undefined,
                     }}
                   >
+                    {isDropTarget && (
+                      <span
+                        className={`pointer-events-none absolute top-1 bottom-1 w-[2px] rounded-full ${
+                          dropSide === 'left' ? 'left-0' : 'right-0'
+                        }`}
+                        style={{ backgroundColor: 'var(--border-selection)' }}
+                      />
+                    )}
                     {tab.starred && (
                       <Star size={10} fill="#fbbc04" color="#fbbc04" />
                     )}

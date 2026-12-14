@@ -185,10 +185,12 @@ interface WorkbookStore {
 
   // Structural Tab / Row / Col ops
   switchTab: (tabId: string) => void;
+  switchTabByOffset: (delta: number) => void;
   addTab: () => void;
   renameTab: (tabId: string, name: string) => void;
   deleteTab: (tabId: string) => void;
   duplicateTab: (tabId: string) => void;
+  reorderTab: (fromTabId: string, toTabId: string) => void;
   setTabColor: (tabId: string, color?: string) => void;
 
   setColWidth: (col: number, width: number) => void;
@@ -1839,6 +1841,17 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
       schedulePersist([node.id]);
     },
 
+    switchTabByOffset(delta) {
+      const state = get();
+      const node = state.nodes[state.activeNodeId];
+      if (!node || node.tabs.length <= 1) return;
+      const currentIdx = node.tabs.findIndex((t) => t.id === node.activeTabId);
+      const baseIdx = currentIdx >= 0 ? currentIdx : 0;
+      const nextIdx = Math.max(0, Math.min(node.tabs.length - 1, baseIdx + delta));
+      if (nextIdx === baseIdx) return;
+      get().switchTab(node.tabs[nextIdx].id);
+    },
+
     addTab() {
       mutateActiveTab((_t, node) => {
         let idx = node.tabs.length + 1;
@@ -1887,6 +1900,22 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
       mutateActiveTab((_t, node) => {
         const target = node.tabs.find((t) => t.id === tabId);
         if (target) target.color = color;
+      });
+    },
+
+    reorderTab(fromTabId, toTabId) {
+      if (fromTabId === toTabId) return;
+      const node = get().nodes[get().activeNodeId];
+      if (!node) return;
+      const fromIdx = node.tabs.findIndex((t) => t.id === fromTabId);
+      const toIdx = node.tabs.findIndex((t) => t.id === toTabId);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+      mutateActiveTab((_t, activeNode) => {
+        const srcIdx = activeNode.tabs.findIndex((t) => t.id === fromTabId);
+        const dstIdx = activeNode.tabs.findIndex((t) => t.id === toTabId);
+        if (srcIdx < 0 || dstIdx < 0 || srcIdx === dstIdx) return;
+        const [moved] = activeNode.tabs.splice(srcIdx, 1);
+        activeNode.tabs.splice(dstIdx, 0, moved);
       });
     },
 
