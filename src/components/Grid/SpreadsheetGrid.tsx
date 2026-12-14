@@ -12,6 +12,10 @@ import {
   normalizeSelection,
 } from '../../utils/coords';
 import { estimateWrappedRowHeight } from '../../utils/markdown';
+import {
+  computeSheetOverflowBounds,
+  getOverflowBoundsForCell,
+} from '../../utils/overflow';
 import { CellRenderer } from './CellRenderer';
 import { MorphTransitionLayer } from './MorphTransitionLayer';
 
@@ -147,6 +151,24 @@ export const SpreadsheetGrid: React.FC<{
     }
     return { rowHeights: heights, rowTops: tops, totalRowsHeight: y };
   }, [activeTab, colWidths]);
+
+  const overflowBoundsMap = useMemo(() => {
+    if (!activeTab) return {};
+    return computeSheetOverflowBounds({
+      cells: activeTab.cells,
+      merges: activeTab.merges,
+      colCount: activeTab.colCount,
+      colWidths,
+      colLefts,
+      totalColsWidth,
+      hasVisibleSubSheet: (subNodeId) => {
+        if (!subNodeId) return false;
+        const subNode = nodes[subNodeId];
+        if (!subNode) return false;
+        return subNode.tabs.length > 1 || countSubSheetItems(nodes, subNodeId) > 0;
+      },
+    });
+  }, [activeTab, nodes, colWidths, colLefts, totalColsWidth]);
 
   // Global mouse up for selection / fill drag
   useEffect(() => {
@@ -713,6 +735,11 @@ export const SpreadsheetGrid: React.FC<{
                     editingCell !== null &&
                     editingCell.row === r &&
                     editingCell.col === c;
+                  const { overflowLeftPx, overflowRightPx } = getOverflowBoundsForCell(
+                    overflowBoundsMap,
+                    r,
+                    c
+                  );
 
                   return (
                     <CellRenderer
@@ -735,6 +762,8 @@ export const SpreadsheetGrid: React.FC<{
                       height={cellH}
                       left={colLefts[c]}
                       top={rowTops[r]}
+                      overflowLeftPx={overflowLeftPx}
+                      overflowRightPx={overflowRightPx}
                       onMouseDown={(e) => {
                         if (e.button === 2) return;
                         if (paintFormatStyle) {

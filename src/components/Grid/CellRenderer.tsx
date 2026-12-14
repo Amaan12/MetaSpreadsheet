@@ -48,6 +48,8 @@ interface CellRendererProps {
   height: number;
   left: number;
   top: number;
+  overflowLeftPx?: number;
+  overflowRightPx?: number;
   onMouseDown: (e: React.MouseEvent) => void;
   onMouseEnter: (e: React.MouseEvent) => void;
   onDoubleClick: () => void;
@@ -77,6 +79,8 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   height,
   left,
   top,
+  overflowLeftPx = 0,
+  overflowRightPx = 0,
   onMouseDown,
   onMouseEnter,
   onDoubleClick,
@@ -597,12 +601,15 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const align = style?.align || (isNumericResult ? 'right' : 'left');
   const valign = style?.valign || 'top';
   const borderStyle = style?.borders;
-  const hasContentOrBg =
-    cellTitle !== '' || raw !== '' || Boolean(style?.bg) || hasVisibleSubSheet || hasDropdown;
+  const hasContent =
+    cellTitle !== '' || hasNote || hasVisibleSubSheet || hasDropdown;
+  const hasContentOrBg = hasContent || Boolean(style?.bg);
   const renderedDisplay =
     wrapMode === 'overflow' && verticalClipped && displayString.includes('\n')
       ? `${displayString.split(/\r?\n/)[0]} …`
       : displayString;
+  const overflowLeftEff = align === 'left' ? 0 : overflowLeftPx;
+  const overflowRightEff = align === 'right' ? 0 : overflowRightPx;
 
   const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '.') {
@@ -717,7 +724,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
             : '1px solid transparent',
         borderTop: borderStyle?.top ? activeBorderCss : undefined,
         borderLeft: borderStyle?.left ? activeBorderCss : undefined,
-        zIndex: dropdownOpen ? 40 : isEditing ? 30 : hasContentOrBg ? 2 : 1,
+        zIndex: dropdownOpen ? 40 : isEditing ? 30 : hasContent ? 2 : 1,
       }}
     >
       {isSelected && !isAnchor && effectiveBg && (
@@ -807,6 +814,47 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
             </div>
           )}
         </div>
+      ) : wrapMode === 'overflow' && !hasDropdown ? (
+        renderedDisplay !== '' ? (
+          <div
+            data-overflow-clip="true"
+            className="pointer-events-none absolute top-0 h-full overflow-hidden"
+            style={{
+              left: overflowLeftEff > 0 ? -overflowLeftEff : 0,
+              width:
+                overflowLeftEff > 0 || overflowRightEff > 0
+                  ? `calc(100% + ${overflowLeftEff + overflowRightEff}px)`
+                  : '100%',
+            }}
+          >
+            <div
+              className={`absolute top-0 flex h-full flex-col overflow-visible whitespace-nowrap px-1.5 py-1 leading-[1.35] ${
+                valign === 'middle'
+                  ? 'justify-center'
+                  : valign === 'bottom'
+                    ? 'justify-end'
+                    : 'justify-start'
+              } ${
+                align === 'center'
+                  ? 'items-center'
+                  : align === 'right'
+                    ? 'items-end'
+                    : 'items-start'
+              }`}
+              style={{
+                left: overflowLeftEff,
+                width:
+                  overflowLeftEff > 0 || overflowRightEff > 0
+                    ? `calc(100% - ${overflowLeftEff + overflowRightEff}px)`
+                    : '100%',
+              }}
+            >
+              <span className={!cellTitle && hasNote ? 'opacity-70 italic' : undefined}>
+                {renderedDisplay}
+              </span>
+            </div>
+          </div>
+        ) : null
       ) : (
         <div
           className={`flex h-full w-full flex-col px-1.5 py-1 leading-[1.35] ${
@@ -820,9 +868,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
           } ${
             wrapMode === 'wrap'
               ? `${verticalClipped ? 'overflow-hidden' : 'overflow-y-auto'} whitespace-pre-wrap break-words`
-              : wrapMode === 'clip'
-                ? 'overflow-hidden whitespace-nowrap'
-                : 'overflow-visible whitespace-nowrap'
+              : 'overflow-hidden whitespace-nowrap'
           }`}
         >
           {hasDropdown && dropdownPillColors ? (
