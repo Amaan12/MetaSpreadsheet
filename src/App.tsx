@@ -32,6 +32,105 @@ export const App: React.FC = () => {
     zoomOut(getCellRectByKey);
   }, [zoomOut, getCellRectByKey]);
 
+  // Prevent horizontal trackpad overscroll from triggering browser history back/forward
+  useEffect(() => {
+    const findScrollableX = (startEl: HTMLElement | null, dx: number): HTMLElement | null => {
+      let el = startEl;
+      while (el && el !== document.documentElement) {
+        const ovX = window.getComputedStyle(el).overflowX;
+        if ((ovX === 'auto' || ovX === 'scroll') && el.scrollWidth > el.clientWidth + 1) {
+          if (dx < 0 && el.scrollLeft > 0) return el;
+          if (dx > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return el;
+        }
+        el = el.parentElement;
+      }
+      return null;
+    };
+
+    const findScrollableY = (startEl: HTMLElement | null, dy: number): HTMLElement | null => {
+      let el = startEl;
+      while (el && el !== document.documentElement) {
+        const ovY = window.getComputedStyle(el).overflowY;
+        if ((ovY === 'auto' || ovY === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
+          if (dy < 0 && el.scrollTop > 0) return el;
+          if (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return el;
+        }
+        el = el.parentElement;
+      }
+      return null;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return;
+      const dx = e.deltaX;
+      if (dx === 0) return;
+
+      const targetEl =
+        e.target instanceof HTMLElement
+          ? e.target
+          : (e.target as Node | null)?.parentElement ?? null;
+      const hScroller = findScrollableX(targetEl, dx);
+
+      const normalizeDelta = (val: number, el: HTMLElement | null) => {
+        if (e.deltaMode === 1) return val * 24;
+        if (e.deltaMode === 2) return val * (el?.clientHeight || window.innerHeight);
+        return val;
+      };
+
+      const normDx = normalizeDelta(dx, hScroller);
+      const wouldOverscroll =
+        !hScroller ||
+        (normDx < 0 && hScroller.scrollLeft + normDx <= 0) ||
+        (normDx > 0 &&
+          hScroller.scrollLeft + hScroller.clientWidth + normDx >= hScroller.scrollWidth);
+
+      if (wouldOverscroll) {
+        e.preventDefault();
+        if (hScroller) {
+          hScroller.scrollLeft = Math.max(
+            0,
+            Math.min(hScroller.scrollWidth - hScroller.clientWidth, hScroller.scrollLeft + normDx)
+          );
+        }
+        if (e.deltaY !== 0) {
+          const vScroller = findScrollableY(targetEl, e.deltaY);
+          if (vScroller) {
+            vScroller.scrollTop += normalizeDelta(e.deltaY, vScroller);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener('wheel', onWheel, { capture: true });
+  }, []);
+
+  // Capture-phase Ctrl+Alt+. (and Cmd+Option+.) zoom-out so editors/keyboard layouts cannot swallow it
+  useEffect(() => {
+    const onCaptureKeyDown = (e: KeyboardEvent) => {
+      const state = useWorkbookStore.getState();
+      if (
+        state.showVaultModal ||
+        state.commandPaletteOpen ||
+        state.shortcutsOpen ||
+        state.backlinkChoices !== null ||
+        state.dropdownEditorTarget !== null
+      ) {
+        return;
+      }
+      const isPeriod =
+        !e.shiftKey && (e.key === '.' || e.code === 'Period' || e.code === 'NumpadDecimal');
+      if ((e.ctrlKey || e.metaKey) && e.altKey && isPeriod) {
+        e.preventDefault();
+        e.stopPropagation();
+        state.zoomOut(getCellRectByKey);
+      }
+    };
+
+    window.addEventListener('keydown', onCaptureKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onCaptureKeyDown, { capture: true });
+  }, [getCellRectByKey]);
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden">
       <HeaderBar />

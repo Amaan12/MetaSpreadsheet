@@ -71,7 +71,6 @@ export const SpreadsheetGrid: React.FC<{
     clearSelectionValues,
     clearSelectionFormatting,
     zoomIntoCell,
-    zoomOut,
     clearMorphTransition,
     copySelection,
     clearCutState,
@@ -302,13 +301,10 @@ export const SpreadsheetGrid: React.FC<{
         target?.tagName === 'SELECT' ||
         target?.isContentEditable;
 
-      // Global Meta-Zoom shortcuts (Alt+. to zoom in, Ctrl+Alt+. to zoom out)
-      if ((e.ctrlKey || e.metaKey) && e.altKey && e.key === '.') {
-        e.preventDefault();
-        state.zoomOut(getCellRectByKey);
-        return;
-      }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !state.editingCell && !isTextField && e.key === '.') {
+      // Global Meta-Zoom in shortcut (Alt+. to zoom in; Ctrl+Alt+. is handled in capture phase in App.tsx)
+      const isPeriod =
+        !e.shiftKey && (e.key === '.' || e.code === 'Period' || e.code === 'NumpadDecimal');
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !state.editingCell && !isTextField && isPeriod) {
         e.preventDefault();
         const { row, col } = state.selection.anchor;
         state.zoomIntoCell(row, col, getCellRectByKey(makeCellKey(row, col)));
@@ -479,7 +475,6 @@ export const SpreadsheetGrid: React.FC<{
     toggleBulletOnSelectedCell,
     toggleNumberedOnSelectedCell,
     undo,
-    zoomOut,
   ]);
 
   const skipNextScrollIntoViewRef = useRef(false);

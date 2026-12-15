@@ -625,7 +625,9 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const overflowRightEff = align === 'right' ? 0 : overflowRightPx;
 
   const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '.') {
+    const isPeriod =
+      !e.shiftKey && (e.key === '.' || e.code === 'Period' || e.code === 'NumpadDecimal');
+    if (e.altKey && !e.ctrlKey && !e.metaKey && isPeriod) {
       e.preventDefault();
       e.stopPropagation();
       callbacksRef.current.onCommitEdit();
