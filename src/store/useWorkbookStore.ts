@@ -195,7 +195,7 @@ interface WorkbookStore {
   setTabColor: (tabId: string, color?: string) => void;
 
   setColWidth: (col: number, width: number) => void;
-  setRowHeight: (row: number, height: number) => void;
+  setRowHeight: (row: number, height?: number) => void;
   addRows: (count: number) => void;
   addCols: (count: number) => void;
   insertRowAt: (rowIndex: number) => void;
@@ -1181,6 +1181,9 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
       mutateActiveTab((tab) => {
         const now = Date.now();
         for (let r = minRow; r <= maxRow; r++) {
+          if (patch.verticalWrap === 'clip' || patch.verticalWrap === 'expand') {
+            delete tab.rowHeights[r];
+          }
           for (let c = minCol; c <= maxCol; c++) {
             const key = makeCellKey(r, c);
             const existing = tab.cells[key];
@@ -1193,18 +1196,6 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
               subSheetNodeId: existing?.subSheetNodeId,
               updatedAt: now,
             };
-          }
-          if (patch.verticalWrap === 'clip') {
-            const rowPrefix = `${r}:`;
-            const hasAutoExpandCell = Object.entries(tab.cells).some(([k, cell]) => {
-              if (!k.startsWith(rowPrefix)) return false;
-              const title = cell.title?.trim() || '';
-              if (!title) return false;
-              return cell.style?.wrap === 'wrap' && cell.style?.verticalWrap !== 'clip';
-            });
-            if (!hasAutoExpandCell) {
-              delete tab.rowHeights[r];
-            }
           }
         }
       });
@@ -1955,11 +1946,10 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
 
     setRowHeight(row, height) {
       mutateActiveTab((tab) => {
-        const clamped = Math.max(22, Math.min(480, Math.round(height)));
-        if (clamped === DEFAULT_ROW_HEIGHT) {
+        if (height === undefined) {
           delete tab.rowHeights[row];
         } else {
-          tab.rowHeights[row] = clamped;
+          tab.rowHeights[row] = Math.max(22, Math.min(480, Math.round(height)));
         }
       }, false);
     },

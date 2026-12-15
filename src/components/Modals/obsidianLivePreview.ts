@@ -571,6 +571,9 @@ const sharedObsidianThemeRules = {
     backgroundColor: 'var(--bg-surface)',
     color: 'var(--text-primary)',
     fontFamily: 'inherit',
+    fontWeight: '400',
+    fontStyle: 'normal',
+    textDecoration: 'none',
   },
   '.cm-content': {
     padding: '0',

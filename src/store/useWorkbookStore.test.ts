@@ -450,14 +450,18 @@ describe('useWorkbookStore meta-spreadsheet & editing behavior', () => {
     expect(saved.raw).toBe('Updated Body\n![image](assets/pic.png)');
   });
 
-  it('clears manual rowHeights when verticalWrap is set to clip (Keep default height)', () => {
+  it('clears manual rowHeights when verticalWrap clip or expand is applied and supports resetting row height', () => {
     const store = useWorkbookStore.getState();
-    store.setCellTitleAndRaw(0, 0, 'Row 1 Note', '');
-    store.setRowHeight(0, 84);
-    expect(useWorkbookStore.getState().nodes.root.tabs[0].rowHeights[0]).toBe(84);
+    store.setRowHeight(2, 96);
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].rowHeights[2]).toBe(96);
 
-    useWorkbookStore.getState().setSelection({ anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } });
-    useWorkbookStore.getState().applyStyleToSelection({ verticalWrap: 'clip' });
-    expect(useWorkbookStore.getState().nodes.root.tabs[0].rowHeights[0]).toBeUndefined();
+    store.setSelection({ anchor: { row: 2, col: 0 }, focus: { row: 2, col: 5 } });
+    store.applyStyleToSelection({ verticalWrap: 'clip' });
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].rowHeights[2]).toBeUndefined();
+
+    store.setRowHeight(4, 120);
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].rowHeights[4]).toBe(120);
+    store.setRowHeight(4, undefined);
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].rowHeights[4]).toBeUndefined();
   });
 });

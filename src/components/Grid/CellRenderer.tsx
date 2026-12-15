@@ -625,9 +625,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const overflowRightEff = align === 'right' ? 0 : overflowRightPx;
 
   const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const isPeriod =
-      !e.shiftKey && (e.key === '.' || e.code === 'Period' || e.code === 'NumpadDecimal');
-    if (e.altKey && !e.ctrlKey && !e.metaKey && isPeriod) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '.') {
       e.preventDefault();
       e.stopPropagation();
       callbacksRef.current.onCommitEdit();
@@ -728,9 +726,9 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         color: effectiveColor || 'var(--text-primary)',
         fontFamily: style?.fontFamily || 'inherit',
         fontSize: style?.fontSize ? `${style.fontSize}px` : '12px',
-        fontWeight: isInlineEditing ? 400 : style?.bold ? 700 : 400,
-        fontStyle: isInlineEditing ? 'normal' : style?.italic ? 'italic' : 'normal',
-        textDecoration: isInlineEditing ? 'none' : style?.strikethrough ? 'line-through' : 'none',
+        fontWeight: style?.bold ? 700 : 400,
+        fontStyle: style?.italic ? 'italic' : 'normal',
+        textDecoration: style?.strikethrough ? 'line-through' : 'none',
         textAlign: align,
         overflow: isInlineEditing || dropdownOpen || wrapMode === 'overflow' ? 'visible' : 'hidden',
         borderRight: borderStyle?.right
