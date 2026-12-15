@@ -118,9 +118,18 @@ export const App: React.FC = () => {
       ) {
         return;
       }
+      const isAltGraph =
+        typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
       const isPeriod =
         !e.shiftKey && (e.key === '.' || e.code === 'Period' || e.code === 'NumpadDecimal');
-      if ((e.ctrlKey || e.metaKey) && e.altKey && isPeriod) {
+      const isComma = !e.shiftKey && (e.key === ',' || e.code === 'Comma');
+      const isCtrlAltPeriod =
+        isPeriod &&
+        (((e.ctrlKey || e.metaKey) && e.altKey) ||
+          (isAltGraph && (e.ctrlKey || e.metaKey || e.altKey)));
+      const isAltComma = isComma && e.altKey && !e.ctrlKey && !e.metaKey && !isAltGraph;
+
+      if (isCtrlAltPeriod || isAltComma) {
         e.preventDefault();
         e.stopPropagation();
         state.zoomOut(getCellRectByKey);
