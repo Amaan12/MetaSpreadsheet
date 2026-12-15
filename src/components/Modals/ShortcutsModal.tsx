@@ -8,7 +8,7 @@ export const ShortcutsModal: React.FC = () => {
 
   const rows: [string, string][] = [
     ['Alt + .', 'Expand / Zoom into selected cell as a nested spreadsheet'],
-    ['Ctrl + Alt + . / Alt + ,', 'Zoom out back to parent spreadsheet'],
+    ['Ctrl + Alt + .', 'Zoom out back to parent spreadsheet'],
     ['Alt + ↑ / ↓', 'Traverse bottom sheet tabs (Up: previous sheet, Down: next sheet)'],
     ['Enter / F2', 'Edit cell with Obsidian Live Preview (or commit & move down)'],
     ['Ctrl + Enter', 'Open / expand selected cell note in centered Full-Note Modal'],

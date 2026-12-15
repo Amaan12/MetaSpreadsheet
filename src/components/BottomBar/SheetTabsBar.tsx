@@ -353,7 +353,7 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({ onZoomOutWithMorph }
               backgroundColor: 'var(--bg-badge)',
               color: 'var(--text-badge)',
             }}
-            title="Zoom out to parent cell (Ctrl+Alt+. or Alt+,)"
+            title="Zoom out to parent cell (Ctrl+Alt+.)"
           >
             <ArrowUpLeft size={12} />
             <span>Back</span>

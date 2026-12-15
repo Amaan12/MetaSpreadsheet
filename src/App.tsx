@@ -107,37 +107,70 @@ export const App: React.FC = () => {
 
   // Capture-phase Ctrl+Alt+. (and Cmd+Option+.) zoom-out so editors/keyboard layouts cannot swallow it
   useEffect(() => {
-    const onCaptureKeyDown = (e: KeyboardEvent) => {
+    let handledDown = false;
+
+    const matchesCtrlAltPeriod = (e: KeyboardEvent) => {
+      const isAltGraph =
+        typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
+      const isPeriod =
+        !e.shiftKey &&
+        (e.key === '.' ||
+          e.code === 'Period' ||
+          e.code === 'NumpadDecimal' ||
+          e.keyCode === 190 ||
+          e.keyCode === 110);
+      const hasCtrlOrMeta =
+        e.ctrlKey ||
+        e.metaKey ||
+        (typeof e.getModifierState === 'function' &&
+          (e.getModifierState('Control') || e.getModifierState('Meta')));
+      const hasAlt =
+        e.altKey ||
+        (typeof e.getModifierState === 'function' && e.getModifierState('Alt'));
+      return isPeriod && ((hasCtrlOrMeta && hasAlt) || (isAltGraph && (hasCtrlOrMeta || hasAlt)));
+    };
+
+    const isBlockedByModal = () => {
       const state = useWorkbookStore.getState();
-      if (
+      return (
         state.showVaultModal ||
         state.commandPaletteOpen ||
         state.shortcutsOpen ||
         state.backlinkChoices !== null ||
         state.dropdownEditorTarget !== null
-      ) {
-        return;
-      }
-      const isAltGraph =
-        typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
-      const isPeriod =
-        !e.shiftKey && (e.key === '.' || e.code === 'Period' || e.code === 'NumpadDecimal');
-      const isComma = !e.shiftKey && (e.key === ',' || e.code === 'Comma');
-      const isCtrlAltPeriod =
-        isPeriod &&
-        (((e.ctrlKey || e.metaKey) && e.altKey) ||
-          (isAltGraph && (e.ctrlKey || e.metaKey || e.altKey)));
-      const isAltComma = isComma && e.altKey && !e.ctrlKey && !e.metaKey && !isAltGraph;
+      );
+    };
 
-      if (isCtrlAltPeriod || isAltComma) {
+    const onCaptureKeyDown = (e: KeyboardEvent) => {
+      if (isBlockedByModal()) return;
+      if (matchesCtrlAltPeriod(e)) {
+        handledDown = true;
         e.preventDefault();
         e.stopPropagation();
-        state.zoomOut(getCellRectByKey);
+        e.stopImmediatePropagation();
+        useWorkbookStore.getState().zoomOut(getCellRectByKey);
+      }
+    };
+
+    const onCaptureKeyUp = (e: KeyboardEvent) => {
+      if (handledDown) {
+        handledDown = false;
+        return;
+      }
+      if (isBlockedByModal()) return;
+      if (matchesCtrlAltPeriod(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        useWorkbookStore.getState().zoomOut(getCellRectByKey);
       }
     };
 
     window.addEventListener('keydown', onCaptureKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onCaptureKeyDown, { capture: true });
+    window.addEventListener('keyup', onCaptureKeyUp, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', onCaptureKeyDown, { capture: true });
+      window.removeEventListener('keyup', onCaptureKeyUp, { capture: true });
+    };
   }, [getCellRectByKey]);
 
   return (
