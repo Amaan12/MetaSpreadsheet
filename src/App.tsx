@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useWorkbookStore } from './store/useWorkbookStore';
+import { type HeldModifierState, isPeriodKeyEvent, isZoomOutShortcut } from './utils/shortcuts';
 import { HeaderBar } from './components/TopBar/HeaderBar';
 import { FormatToolbar } from './components/TopBar/FormatToolbar';
 import { SpreadsheetGrid } from './components/Grid/SpreadsheetGrid';
@@ -108,26 +109,27 @@ export const App: React.FC = () => {
   // Capture-phase Ctrl+Alt+. (and Cmd+Option+.) zoom-out so editors/keyboard layouts cannot swallow it
   useEffect(() => {
     let handledDown = false;
+    const pressedModifiers = new Set<string>();
+    const isTrackedModifierCode = (code: string) =>
+      code === 'ControlLeft' ||
+      code === 'ControlRight' ||
+      code === 'MetaLeft' ||
+      code === 'MetaRight' ||
+      code === 'AltLeft' ||
+      code === 'AltRight';
 
-    const matchesCtrlAltPeriod = (e: KeyboardEvent) => {
-      const isAltGraph =
-        typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
-      const isPeriod =
-        !e.shiftKey &&
-        (e.key === '.' ||
-          e.code === 'Period' ||
-          e.code === 'NumpadDecimal' ||
-          e.keyCode === 190 ||
-          e.keyCode === 110);
-      const hasCtrlOrMeta =
-        e.ctrlKey ||
-        e.metaKey ||
-        (typeof e.getModifierState === 'function' &&
-          (e.getModifierState('Control') || e.getModifierState('Meta')));
-      const hasAlt =
-        e.altKey ||
-        (typeof e.getModifierState === 'function' && e.getModifierState('Alt'));
-      return isPeriod && ((hasCtrlOrMeta && hasAlt) || (isAltGraph && (hasCtrlOrMeta || hasAlt)));
+    const getHeldState = (): HeldModifierState => ({
+      ctrlOrMeta:
+        pressedModifiers.has('ControlLeft') ||
+        pressedModifiers.has('ControlRight') ||
+        pressedModifiers.has('MetaLeft') ||
+        pressedModifiers.has('MetaRight'),
+      alt: pressedModifiers.has('AltLeft') || pressedModifiers.has('AltRight'),
+    });
+
+    const clearModifiers = () => {
+      pressedModifiers.clear();
+      handledDown = false;
     };
 
     const isBlockedByModal = () => {
@@ -142,9 +144,51 @@ export const App: React.FC = () => {
     };
 
     const onCaptureKeyDown = (e: KeyboardEvent) => {
-      if (isBlockedByModal()) return;
-      if (matchesCtrlAltPeriod(e)) {
+      if (isTrackedModifierCode(e.code)) {
+        pressedModifiers.add(e.code);
+      }
+
+      if (!isBlockedByModal() && isZoomOutShortcut(e, getHeldState())) {
         handledDown = true;
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        useWorkbookStore.getState().zoomOut(getCellRectByKey);
+        return;
+      }
+
+      // Purge any stuck modifier only on non-period, non-AltGraph events where OS flags clearly disagree
+      const isAltGraph =
+        typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
+      if (!isPeriodKeyEvent(e) && !isAltGraph && e.key !== 'AltGraph') {
+        if (!e.ctrlKey && e.code !== 'ControlLeft' && e.code !== 'ControlRight') {
+          pressedModifiers.delete('ControlLeft');
+          pressedModifiers.delete('ControlRight');
+        }
+        if (!e.metaKey && e.code !== 'MetaLeft' && e.code !== 'MetaRight') {
+          pressedModifiers.delete('MetaLeft');
+          pressedModifiers.delete('MetaRight');
+        }
+        if (!e.altKey && e.code !== 'AltLeft' && e.code !== 'AltRight') {
+          pressedModifiers.delete('AltLeft');
+          pressedModifiers.delete('AltRight');
+        }
+      }
+    };
+
+    const onCaptureKeyUp = (e: KeyboardEvent) => {
+      if (isTrackedModifierCode(e.code)) {
+        pressedModifiers.delete(e.code);
+        return;
+      }
+      if (handledDown) {
+        if (isPeriodKeyEvent(e)) {
+          handledDown = false;
+        }
+        return;
+      }
+      if (isBlockedByModal()) return;
+      if (isZoomOutShortcut(e, getHeldState())) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
@@ -152,24 +196,23 @@ export const App: React.FC = () => {
       }
     };
 
-    const onCaptureKeyUp = (e: KeyboardEvent) => {
-      if (handledDown) {
-        handledDown = false;
-        return;
-      }
-      if (isBlockedByModal()) return;
-      if (matchesCtrlAltPeriod(e)) {
-        e.preventDefault();
-        e.stopPropagation();
-        useWorkbookStore.getState().zoomOut(getCellRectByKey);
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        clearModifiers();
       }
     };
 
     window.addEventListener('keydown', onCaptureKeyDown, { capture: true });
     window.addEventListener('keyup', onCaptureKeyUp, { capture: true });
+    window.addEventListener('blur', clearModifiers);
+    window.addEventListener('focus', clearModifiers);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('keydown', onCaptureKeyDown, { capture: true });
       window.removeEventListener('keyup', onCaptureKeyUp, { capture: true });
+      window.removeEventListener('blur', clearModifiers);
+      window.removeEventListener('focus', clearModifiers);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [getCellRectByKey]);
 

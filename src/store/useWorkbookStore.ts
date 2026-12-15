@@ -748,6 +748,7 @@ export const useWorkbookStore = create<WorkbookStore>((set, get) => {
         breadcrumbs: buildBreadcrumbsForNode(nextNodes, parentId),
         selection: { anchor: coord, focus: coord },
         editingCell: null,
+        fullNoteModalOpen: false,
         morphTransition: rect ? { direction: 'out', rect, key: ++morphCounter } : null,
         pulseCellKey: sourceCellKey,
       });

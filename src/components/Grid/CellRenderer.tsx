@@ -13,6 +13,7 @@ import type { BacklinkMatch, BorderLineStyle, CellData, SheetNode } from '../../
 import { evaluateCellValue, formatEvaluatedValue } from '../../engine/formula';
 import { isDarkTheme, resolveAdaptiveColor } from '../../utils/colors';
 import { formatCellRef, getFirstLinePreview } from '../../utils/coords';
+import { isZoomInShortcut } from '../../utils/shortcuts';
 import {
   findMatchingDropdownOption,
   resolveDropdownPillColors,
@@ -625,7 +626,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
   const overflowRightEff = align === 'right' ? 0 : overflowRightPx;
 
   const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '.') {
+    if (isZoomInShortcut(e)) {
       e.preventDefault();
       e.stopPropagation();
       callbacksRef.current.onCommitEdit();
