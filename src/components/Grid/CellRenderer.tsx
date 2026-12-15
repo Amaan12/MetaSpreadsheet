@@ -2,7 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import {
+  defaultKeymap,
+  deleteCharBackwardStrict,
+  history,
+  historyKeymap,
+} from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import type { BacklinkMatch, BorderLineStyle, CellData, SheetNode } from '../../types/sheet';
 import { evaluateCellValue, formatEvaluatedValue } from '../../engine/formula';
@@ -22,8 +27,8 @@ import {
 } from '../../utils/markdown';
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import {
+  applyCodeMirrorDocTransform,
   createObsidianLivePreview,
-  handleIndentBackspace,
   miniCellEditorTheme,
 } from '../Modals/obsidianLivePreview';
 
@@ -249,19 +254,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
       }));
     };
 
-    const applyDocTransform = (
-      view: EditorView,
-      fn: (t: string, s: number, e: number) => { nextText: string; nextStart: number; nextEnd: number }
-    ) => {
-      const sel = view.state.selection.main;
-      const docStr = view.state.doc.toString();
-      const { nextText, nextStart, nextEnd } = fn(docStr, sel.from, sel.to);
-      view.dispatch({
-        changes: { from: 0, to: docStr.length, insert: nextText },
-        selection: { anchor: nextStart, head: nextEnd },
-      });
-      return true;
-    };
+    const applyDocTransform = applyCodeMirrorDocTransform;
 
     const insertImageIntoEditor = async (view: EditorView, blob: Blob) => {
       const ext = blob.type.split('/')[1] || 'png';
@@ -373,7 +366,7 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         },
         {
           key: 'Backspace',
-          run: handleIndentBackspace,
+          run: deleteCharBackwardStrict,
         },
         {
           key: 'Mod-Enter',

@@ -3,7 +3,7 @@ import {
   applyIndent4,
   applyOutdent4,
   applySmartNewline,
-  computeBackspaceIndentDrop,
+  computeMinimalTextDiff,
   extractWikilinkQueryBeforeCursor,
   hasRichMarkdownSyntax,
   parseImageAltAndSize,
@@ -117,11 +117,15 @@ describe('Obsidian Markdown parser and editor helpers', () => {
       nextEnd: 8,
     });
 
-    expect(computeBackspaceIndentDrop('    ', 4)).toBe(4);
-    expect(computeBackspaceIndentDrop('        ', 4)).toBe(4);
-    expect(computeBackspaceIndentDrop('      ', 4)).toBe(2);
-    expect(computeBackspaceIndentDrop('  ', 4)).toBe(2);
-    expect(computeBackspaceIndentDrop('    hi', 4)).toBe(0);
-    expect(computeBackspaceIndentDrop('', 4)).toBe(0);
+    expect(computeMinimalTextDiff('Line 1\nLine 2\nLine 3', 'Line 1\n    Line 2\nLine 3')).toEqual({
+      from: 7,
+      to: 7,
+      insert: '    ',
+    });
+    expect(computeMinimalTextDiff('Line 1\n    Line 2', 'Line 1\nLine 2')).toEqual({
+      from: 7,
+      to: 11,
+      insert: '',
+    });
   });
 });

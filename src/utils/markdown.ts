@@ -468,11 +468,30 @@ export function applyOutdent4(
 }
 
 /**
- * Returns how many leading spaces Backspace should delete before the cursor
- * to snap back to a 4-space indent stop (0 when non-space text precedes cursor).
+ * Computes the minimal single edit range between two document strings
+ * so CodeMirror can mutate only the affected characters without tearing down scroll/DOM.
  */
-export function computeBackspaceIndentDrop(beforeCursor: string, indentSize = 4): number {
-  if (beforeCursor.length === 0 || !/^ +$/.test(beforeCursor)) return 0;
-  const drop = beforeCursor.length % indentSize || indentSize;
-  return Math.min(drop, beforeCursor.length);
+export function computeMinimalTextDiff(
+  prevText: string,
+  nextText: string
+): { from: number; to: number; insert: string } {
+  let prefix = 0;
+  const minLen = Math.min(prevText.length, nextText.length);
+  while (prefix < minLen && prevText.charCodeAt(prefix) === nextText.charCodeAt(prefix)) {
+    prefix++;
+  }
+  let suffix = 0;
+  while (
+    suffix < prevText.length - prefix &&
+    suffix < nextText.length - prefix &&
+    prevText.charCodeAt(prevText.length - 1 - suffix) ===
+      nextText.charCodeAt(nextText.length - 1 - suffix)
+  ) {
+    suffix++;
+  }
+  return {
+    from: prefix,
+    to: prevText.length - suffix,
+    insert: nextText.slice(prefix, nextText.length - suffix),
+  };
 }

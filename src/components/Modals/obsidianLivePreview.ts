@@ -8,26 +8,48 @@ import {
 } from '@codemirror/view';
 import { RangeSetBuilder } from '@codemirror/state';
 import {
-  computeBackspaceIndentDrop,
+  computeMinimalTextDiff,
   formatImageMarkdown,
   parseImageAltAndSize,
 } from '../../utils/markdown';
 
 /**
- * Deletes a 4-space indent unit when Backspace is pressed with only spaces before the cursor.
+ * Applies a pure text transform using only the minimal diff range and preserves
+ * the editor's current scroll position whenever the cursor is already visible.
  */
-export function handleIndentBackspace(view: EditorView): boolean {
+export function applyCodeMirrorDocTransform(
+  view: EditorView,
+  fn: (t: string, s: number, e: number) => { nextText: string; nextStart: number; nextEnd: number }
+): boolean {
   const sel = view.state.selection.main;
-  if (!sel.empty) return false;
-  const line = view.state.doc.lineAt(sel.from);
-  const before = line.text.slice(0, sel.from - line.from);
-  const drop = computeBackspaceIndentDrop(before, 4);
-  if (drop <= 0) return false;
+  const docStr = view.state.doc.toString();
+  const { nextText, nextStart, nextEnd } = fn(docStr, sel.from, sel.to);
+  if (nextText === docStr && nextStart === sel.from && nextEnd === sel.to) {
+    return true;
+  }
+
+  const scroller = view.scrollDOM;
+  const prevScrollTop = scroller.scrollTop;
+  const prevScrollLeft = scroller.scrollLeft;
+  const scrollerRect = scroller.getBoundingClientRect();
+  const headCoords = view.coordsAtPos(sel.head);
+  const wasCursorVisible = Boolean(
+    headCoords && headCoords.bottom >= scrollerRect.top && headCoords.top <= scrollerRect.bottom
+  );
+
+  const change = computeMinimalTextDiff(docStr, nextText);
   view.dispatch({
-    changes: { from: sel.from - drop, to: sel.from, insert: '' },
-    selection: { anchor: sel.from - drop },
-    scrollIntoView: true,
+    changes: change,
+    selection: { anchor: nextStart, head: nextEnd },
+    scrollIntoView: !wasCursorVisible,
   });
+
+  if (wasCursorVisible) {
+    requestAnimationFrame(() => {
+      if (scroller.scrollTop !== prevScrollTop) scroller.scrollTop = prevScrollTop;
+      if (scroller.scrollLeft !== prevScrollLeft) scroller.scrollLeft = prevScrollLeft;
+    });
+  }
   return true;
 }
 
