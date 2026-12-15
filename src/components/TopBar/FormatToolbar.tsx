@@ -679,7 +679,7 @@ export const FormatToolbar: React.FC = () => {
                     onClick={() => {
                       applyStyleToSelection({
                         verticalWrap: 'expand',
-                        wrap: style.wrap === 'overflow' || style.wrap === 'clip' ? 'wrap' : style.wrap,
+                        wrap: 'wrap',
                       });
                       setActivePopover(null);
                     }}

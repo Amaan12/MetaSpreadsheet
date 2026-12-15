@@ -4,6 +4,7 @@ import {
   applyOutdent4,
   applySmartNewline,
   computeMinimalTextDiff,
+  estimateWrappedRowHeight,
   extractWikilinkQueryBeforeCursor,
   hasRichMarkdownSyntax,
   parseImageAltAndSize,
@@ -127,5 +128,10 @@ describe('Obsidian Markdown parser and editor helpers', () => {
       to: 11,
       insert: '',
     });
+  });
+
+  it('keeps single-line wrapped cells at 24px default height and expands multi-line cells', () => {
+    expect(estimateWrappedRowHeight('Short', 104, 12)).toBe(24);
+    expect(estimateWrappedRowHeight('Line 1\nLine 2', 104, 12)).toBeGreaterThan(24);
   });
 });

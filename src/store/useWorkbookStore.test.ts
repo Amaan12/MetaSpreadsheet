@@ -449,4 +449,15 @@ describe('useWorkbookStore meta-spreadsheet & editing behavior', () => {
     expect(saved.title).toBe('Updated Title');
     expect(saved.raw).toBe('Updated Body\n![image](assets/pic.png)');
   });
+
+  it('clears manual rowHeights when verticalWrap is set to clip (Keep default height)', () => {
+    const store = useWorkbookStore.getState();
+    store.setCellTitleAndRaw(0, 0, 'Row 1 Note', '');
+    store.setRowHeight(0, 84);
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].rowHeights[0]).toBe(84);
+
+    useWorkbookStore.getState().setSelection({ anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } });
+    useWorkbookStore.getState().applyStyleToSelection({ verticalWrap: 'clip' });
+    expect(useWorkbookStore.getState().nodes.root.tabs[0].rowHeights[0]).toBeUndefined();
+  });
 });

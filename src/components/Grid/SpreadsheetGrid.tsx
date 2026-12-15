@@ -135,7 +135,11 @@ export const SpreadsheetGrid: React.FC<{
         if (vWrap === 'clip' || hWrap !== 'wrap') {
           continue;
         }
-        const cw = colWidths[c] || DEFAULT_COL_WIDTH;
+        const merge = findMergeAt(activeTab.merges, r, c);
+        const cw =
+          merge && merge.startRow === r && merge.startCol === c
+            ? colLefts[merge.endCol] + colWidths[merge.endCol] - colLefts[c]
+            : colWidths[c] || DEFAULT_COL_WIDTH;
         const est = estimateWrappedRowHeight(displayTitle, cw, cell.style?.fontSize || 12);
         const prev = rowAutoMap.get(r) || DEFAULT_ROW_HEIGHT;
         if (est > prev) rowAutoMap.set(r, est);
@@ -150,7 +154,7 @@ export const SpreadsheetGrid: React.FC<{
       y += h;
     }
     return { rowHeights: heights, rowTops: tops, totalRowsHeight: y };
-  }, [activeTab, colWidths]);
+  }, [activeTab, colWidths, colLefts]);
 
   const overflowBoundsMap = useMemo(() => {
     if (!activeTab) return {};
@@ -343,6 +347,7 @@ export const SpreadsheetGrid: React.FC<{
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a') {
         e.preventDefault();
         if (activeTab) {
+          skipNextScrollIntoViewRef.current = true;
           setSelection({
             anchor: { row: 0, col: 0 },
             focus: { row: activeTab.rowCount - 1, col: activeTab.colCount - 1 },
@@ -477,15 +482,43 @@ export const SpreadsheetGrid: React.FC<{
     zoomOut,
   ]);
 
-  // Keep focused cell scrolled into view (for Home, End, Ctrl+Home, Ctrl+Arrow, etc.)
+  const skipNextScrollIntoViewRef = useRef(false);
+  const justResizedRef = useRef(false);
+  const layoutMetricsRef = useRef({
+    colLefts,
+    colWidths,
+    rowTops,
+    rowHeights,
+    zoomScale,
+  });
+  layoutMetricsRef.current = {
+    colLefts,
+    colWidths,
+    rowTops,
+    rowHeights,
+    zoomScale,
+  };
+
+  // Keep focused cell scrolled into view (for keyboard navigation / jumps, not formatting or resizing)
   useEffect(() => {
+    if (skipNextScrollIntoViewRef.current) {
+      skipNextScrollIntoViewRef.current = false;
+      return;
+    }
     const container = scrollRef.current;
     if (!container) return;
+    const {
+      colLefts: cLefts,
+      colWidths: cWidths,
+      rowTops: rTops,
+      rowHeights: rHeights,
+      zoomScale: zScale,
+    } = layoutMetricsRef.current;
     const { row, col } = selection.focus;
-    const cellLeft = (colLefts[col] ?? 0) * zoomScale;
-    const cellWidth = (colWidths[col] ?? DEFAULT_COL_WIDTH) * zoomScale;
-    const cellTop = (rowTops[row] ?? 0) * zoomScale;
-    const cellHeight = (rowHeights[row] ?? DEFAULT_ROW_HEIGHT) * zoomScale;
+    const cellLeft = (cLefts[col] ?? 0) * zScale;
+    const cellWidth = (cWidths[col] ?? DEFAULT_COL_WIDTH) * zScale;
+    const cellTop = (rTops[row] ?? 0) * zScale;
+    const cellHeight = (rHeights[row] ?? DEFAULT_ROW_HEIGHT) * zScale;
 
     const viewLeft = container.scrollLeft;
     const viewRight = viewLeft + container.clientWidth - ROW_HEADER_WIDTH;
@@ -503,7 +536,7 @@ export const SpreadsheetGrid: React.FC<{
     } else if (cellTop + cellHeight > viewBottom) {
       container.scrollTop = cellTop + cellHeight - (container.clientHeight - COL_HEADER_HEIGHT);
     }
-  }, [selection.focus, colLefts, colWidths, rowTops, rowHeights, zoomScale]);
+  }, [selection.focus.row, selection.focus.col]);
 
   if (!activeTab) return null;
 
@@ -513,6 +546,7 @@ export const SpreadsheetGrid: React.FC<{
   const handleStartColResize = (e: React.MouseEvent, col: number) => {
     e.stopPropagation();
     e.preventDefault();
+    justResizedRef.current = true;
     const startX = e.clientX;
     const startWidth = colWidths[col];
 
@@ -522,6 +556,9 @@ export const SpreadsheetGrid: React.FC<{
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      setTimeout(() => {
+        justResizedRef.current = false;
+      }, 0);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -531,6 +568,7 @@ export const SpreadsheetGrid: React.FC<{
   const handleStartRowResize = (e: React.MouseEvent, row: number) => {
     e.stopPropagation();
     e.preventDefault();
+    justResizedRef.current = true;
     const startY = e.clientY;
     const startHeight = rowHeights[row];
 
@@ -540,6 +578,9 @@ export const SpreadsheetGrid: React.FC<{
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      setTimeout(() => {
+        justResizedRef.current = false;
+      }, 0);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -569,7 +610,7 @@ export const SpreadsheetGrid: React.FC<{
       <div
         ref={scrollRef}
         key={activeNodeId}
-        className="animate-sheet-reveal h-full w-full overflow-auto"
+        className="animate-sheet-reveal h-full w-full overflow-auto overscroll-none"
       >
         <div
           style={{
@@ -589,12 +630,13 @@ export const SpreadsheetGrid: React.FC<{
           >
             {/* Top-left Select-All Corner */}
             <button
-              onClick={() =>
+              onClick={() => {
+                skipNextScrollIntoViewRef.current = true;
                 setSelection({
                   anchor: { row: 0, col: 0 },
                   focus: { row: activeTab.rowCount - 1, col: activeTab.colCount - 1 },
-                })
-              }
+                });
+              }}
               title="Select entire sheet"
               className="sticky left-0 z-30 shrink-0 border-b border-r"
               style={{
@@ -622,6 +664,11 @@ export const SpreadsheetGrid: React.FC<{
                       setDragColSource(null);
                     }}
                     onClick={(e) => {
+                      if (justResizedRef.current) {
+                        justResizedRef.current = false;
+                        return;
+                      }
+                      skipNextScrollIntoViewRef.current = true;
                       if (e.shiftKey) {
                         setSelection({
                           anchor: { row: 0, col: selection.anchor.col },
@@ -651,6 +698,7 @@ export const SpreadsheetGrid: React.FC<{
                     {/* Column Resize Handle */}
                     <div
                       onMouseDown={(e) => handleStartColResize(e, c)}
+                      onClick={(e) => e.stopPropagation()}
                       onDoubleClick={(e) => {
                         e.stopPropagation();
                         setColWidth(c, 160);
@@ -689,6 +737,11 @@ export const SpreadsheetGrid: React.FC<{
                       setDragRowSource(null);
                     }}
                     onClick={(e) => {
+                      if (justResizedRef.current) {
+                        justResizedRef.current = false;
+                        return;
+                      }
+                      skipNextScrollIntoViewRef.current = true;
                       if (e.shiftKey) {
                         setSelection({
                           anchor: { row: selection.anchor.row, col: 0 },
@@ -718,6 +771,11 @@ export const SpreadsheetGrid: React.FC<{
                     {/* Row Resize Handle */}
                     <div
                       onMouseDown={(e) => handleStartRowResize(e, r)}
+                      onClick={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setRowHeight(r, DEFAULT_ROW_HEIGHT);
+                      }}
                       className="absolute bottom-0 left-0 h-1.5 w-full cursor-row-resize hover:bg-[#0b57d0]/40"
                     />
                   </div>

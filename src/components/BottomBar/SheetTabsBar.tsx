@@ -85,7 +85,7 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({ onZoomOutWithMorph }
       }}
     >
       {/* Left: + Add Tab, All Sheets, Sheet Tabs */}
-      <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto overscroll-none">
         <button
           onClick={addTab}
           title="Add sheet tab"
@@ -360,7 +360,7 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({ onZoomOutWithMorph }
           </button>
         )}
 
-        <div className="flex items-center gap-0.5 overflow-x-auto max-w-[42vw]">
+        <div className="flex items-center gap-0.5 overflow-x-auto overscroll-none max-w-[42vw]">
           {breadcrumbs.map((crumb, idx) => {
             const isLast = idx === breadcrumbs.length - 1;
             return (

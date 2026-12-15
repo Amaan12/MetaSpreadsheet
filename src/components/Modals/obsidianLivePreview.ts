@@ -720,6 +720,7 @@ export const miniCellEditorTheme = EditorView.theme({
   },
   '.cm-scroller': {
     overflow: 'auto',
+    overscrollBehavior: 'none',
     padding: '4px 6px',
     fontFamily: 'inherit',
   },
@@ -737,6 +738,7 @@ export const fullNoteEditorTheme = EditorView.theme({
   },
   '.cm-scroller': {
     overflow: 'auto',
+    overscrollBehavior: 'none',
     padding: '16px 24px 32px',
     fontFamily: 'inherit',
   },

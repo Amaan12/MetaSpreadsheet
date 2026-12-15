@@ -726,9 +726,9 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
         color: effectiveColor || 'var(--text-primary)',
         fontFamily: style?.fontFamily || 'inherit',
         fontSize: style?.fontSize ? `${style.fontSize}px` : '12px',
-        fontWeight: style?.bold ? 700 : 400,
-        fontStyle: style?.italic ? 'italic' : 'normal',
-        textDecoration: style?.strikethrough ? 'line-through' : 'none',
+        fontWeight: isInlineEditing ? 400 : style?.bold ? 700 : 400,
+        fontStyle: isInlineEditing ? 'normal' : style?.italic ? 'italic' : 'normal',
+        textDecoration: isInlineEditing ? 'none' : style?.strikethrough ? 'line-through' : 'none',
         textAlign: align,
         overflow: isInlineEditing || dropdownOpen || wrapMode === 'overflow' ? 'visible' : 'hidden',
         borderRight: borderStyle?.right
@@ -779,6 +779,8 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
               borderColor: 'var(--border-subtle)',
               color: effectiveColor || 'var(--text-primary)',
               fontWeight: style?.bold ? 700 : 400,
+              fontStyle: style?.italic ? 'italic' : 'normal',
+              textDecoration: style?.strikethrough ? 'line-through' : 'none',
             }}
           />
           <div
@@ -786,6 +788,9 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
             className="w-full"
             style={{
               height: editorBox.h,
+              fontWeight: 400,
+              fontStyle: 'normal',
+              textDecoration: 'none',
             }}
           />
 

@@ -274,8 +274,9 @@ export function estimateWrappedRowHeight(raw: string, colWidth: number, fontSize
       visualLines += Math.max(1, Math.ceil(line.length / approxCharsPerLine));
     }
   }
-  const lineHeight = Math.round(fontSize * 1.55) + 2;
-  const computed = 12 + visualLines * lineHeight + imageExtra + blockExtra;
+  const lineHeight = Math.ceil(fontSize * 1.35);
+  const paddingV = visualLines <= 1 && imageExtra === 0 && blockExtra === 0 ? 6 : 10;
+  const computed = paddingV + visualLines * lineHeight + imageExtra + blockExtra;
   return Math.max(24, Math.min(420, computed));
 }
 
