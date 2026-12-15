@@ -466,3 +466,13 @@ export function applyOutdent4(
     nextEnd,
   };
 }
+
+/**
+ * Returns how many leading spaces Backspace should delete before the cursor
+ * to snap back to a 4-space indent stop (0 when non-space text precedes cursor).
+ */
+export function computeBackspaceIndentDrop(beforeCursor: string, indentSize = 4): number {
+  if (beforeCursor.length === 0 || !/^ +$/.test(beforeCursor)) return 0;
+  const drop = beforeCursor.length % indentSize || indentSize;
+  return Math.min(drop, beforeCursor.length);
+}

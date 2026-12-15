@@ -3,6 +3,7 @@ import {
   applyIndent4,
   applyOutdent4,
   applySmartNewline,
+  computeBackspaceIndentDrop,
   extractWikilinkQueryBeforeCursor,
   hasRichMarkdownSyntax,
   parseImageAltAndSize,
@@ -115,5 +116,12 @@ describe('Obsidian Markdown parser and editor helpers', () => {
       nextStart: 1,
       nextEnd: 8,
     });
+
+    expect(computeBackspaceIndentDrop('    ', 4)).toBe(4);
+    expect(computeBackspaceIndentDrop('        ', 4)).toBe(4);
+    expect(computeBackspaceIndentDrop('      ', 4)).toBe(2);
+    expect(computeBackspaceIndentDrop('  ', 4)).toBe(2);
+    expect(computeBackspaceIndentDrop('    hi', 4)).toBe(0);
+    expect(computeBackspaceIndentDrop('', 4)).toBe(0);
   });
 });

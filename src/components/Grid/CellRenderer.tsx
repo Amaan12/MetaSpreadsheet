@@ -23,6 +23,7 @@ import {
 import { useWorkbookStore } from '../../store/useWorkbookStore';
 import {
   createObsidianLivePreview,
+  handleIndentBackspace,
   miniCellEditorTheme,
 } from '../Modals/obsidianLivePreview';
 
@@ -369,6 +370,10 @@ export const CellRenderer: React.FC<CellRendererProps> = ({
             callbacksRef.current.onCommitEdit({ dRow: 0, dCol: -1 });
             return true;
           },
+        },
+        {
+          key: 'Backspace',
+          run: handleIndentBackspace,
         },
         {
           key: 'Mod-Enter',

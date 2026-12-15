@@ -7,7 +7,29 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import { RangeSetBuilder } from '@codemirror/state';
-import { formatImageMarkdown, parseImageAltAndSize } from '../../utils/markdown';
+import {
+  computeBackspaceIndentDrop,
+  formatImageMarkdown,
+  parseImageAltAndSize,
+} from '../../utils/markdown';
+
+/**
+ * Deletes a 4-space indent unit when Backspace is pressed with only spaces before the cursor.
+ */
+export function handleIndentBackspace(view: EditorView): boolean {
+  const sel = view.state.selection.main;
+  if (!sel.empty) return false;
+  const line = view.state.doc.lineAt(sel.from);
+  const before = line.text.slice(0, sel.from - line.from);
+  const drop = computeBackspaceIndentDrop(before, 4);
+  if (drop <= 0) return false;
+  view.dispatch({
+    changes: { from: sel.from - drop, to: sel.from, insert: '' },
+    selection: { anchor: sel.from - drop },
+    scrollIntoView: true,
+  });
+  return true;
+}
 
 class BulletWidget extends WidgetType {
   toDOM(): HTMLElement {

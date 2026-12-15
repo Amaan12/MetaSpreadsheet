@@ -14,7 +14,11 @@ import {
   togglePrefixOnLines,
   wrapSelectionMarkdown,
 } from '../../utils/markdown';
-import { createObsidianLivePreview, fullNoteEditorTheme } from './obsidianLivePreview';
+import {
+  createObsidianLivePreview,
+  fullNoteEditorTheme,
+  handleIndentBackspace,
+} from './obsidianLivePreview';
 
 interface WikiAutocompleteState {
   query: string;
@@ -223,6 +227,10 @@ export const FullNoteModal: React.FC = () => {
         {
           key: 'Shift-Tab',
           run: (view) => applyDocTransform(view, applyOutdent4),
+        },
+        {
+          key: 'Backspace',
+          run: handleIndentBackspace,
         },
         {
           key: 'Shift-Enter',
